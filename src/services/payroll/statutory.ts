@@ -1,4 +1,6 @@
-export interface StatutoryContribution {
+import { roundMoney } from "@/lib/numbers";
+
+interface StatutoryContribution {
   employeeEpf: number;
   employerEpf: number;
   employeeSocso: number;
@@ -19,10 +21,6 @@ const SOCSO_WAGE_CEILING = 6000;
 const EIS_RATE = 0.002;
 const EIS_WAGE_CEILING = 6000;
 
-function round2(value: number): number {
-  return Math.round(value * 100) / 100;
-}
-
 export function computeStatutoryContributions(wages: {
   epfWage: number;
   socsoEisWage: number;
@@ -33,11 +31,11 @@ export function computeStatutoryContributions(wages: {
   const eisWage = Math.min(socsoEisWage, EIS_WAGE_CEILING);
 
   return {
-    employeeEpf: round2(epfWage * EPF_EMPLOYEE_RATE),
-    employerEpf: round2(epfWage * epfEmployerRate),
-    employeeSocso: round2(socsoWage * SOCSO_EMPLOYEE_RATE),
-    employerSocso: round2(socsoWage * SOCSO_EMPLOYER_RATE),
-    employeeEis: round2(eisWage * EIS_RATE),
-    employerEis: round2(eisWage * EIS_RATE),
+    employeeEpf: roundMoney(epfWage * EPF_EMPLOYEE_RATE),
+    employerEpf: roundMoney(epfWage * epfEmployerRate),
+    employeeSocso: roundMoney(socsoWage * SOCSO_EMPLOYEE_RATE),
+    employerSocso: roundMoney(socsoWage * SOCSO_EMPLOYER_RATE),
+    employeeEis: roundMoney(eisWage * EIS_RATE),
+    employerEis: roundMoney(eisWage * EIS_RATE),
   };
 }

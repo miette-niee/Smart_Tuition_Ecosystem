@@ -406,7 +406,7 @@ function Leaderboard({
   entries,
   ended,
 }: {
-  entries: { name: string; totalScore: number; isSelf: boolean }[];
+  entries: { name: string; totalScore: number }[];
   ended: boolean;
 }) {
   if (entries.length === 0) {
@@ -457,7 +457,7 @@ const PODIUM_PLACES = [
   { rankLabel: "3rd", order: "order-3", heightPx: 56, bar: "bg-amber-700", ring: "border-amber-700", icon: Medal, iconClass: "text-amber-700" },
 ];
 
-function Podium({ entries }: { entries: { name: string; totalScore: number; isSelf: boolean }[] }) {
+function Podium({ entries }: { entries: { name: string; totalScore: number }[] }) {
   return (
     <div className="flex items-end justify-center gap-3 px-2 pt-1">
       {entries.map((entry, rank) => {

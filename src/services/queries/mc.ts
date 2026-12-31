@@ -20,7 +20,6 @@ export async function listMyMCApplications(userId: string): Promise<(MCApplicati
           reviewNote: true,
           reviewedAt: true,
           submittedAt: true,
-          reviewedBy: { select: { name: true } },
         },
       },
     },
@@ -40,6 +39,5 @@ export async function listMyMCApplications(userId: string): Promise<(MCApplicati
     reviewNote: detail.approvalRequest.reviewNote,
     reviewedAt: detail.approvalRequest.reviewedAt,
     createdAt: detail.approvalRequest.submittedAt,
-    reviewedBy: detail.approvalRequest.reviewedBy,
   }));
 }

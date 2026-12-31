@@ -10,6 +10,7 @@ import {
   requireStudentProfile,
 } from "@/middleware/auth/guards";
 import { minutesNowAtCenter, startOfToday } from "@/services/queries/common";
+import { parseCoords } from "@/lib/coords";
 import { distanceMeters, getCenterLocation } from "@/lib/settings";
 import { childCheckedIn, childMarkedLate } from "@/services/notifications/alerts";
 import { fail, guarded, ok, type ActionResult } from "./result";
@@ -206,13 +207,6 @@ export async function markAttendance(
         : "Attendance saved.",
     );
   });
-}
-
-function parseCoords(formData: FormData): { lat: number; lng: number } | null {
-  const lat = Number(formData.get("lat"));
-  const lng = Number(formData.get("lng"));
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-  return { lat, lng };
 }
 
 async function assertCheckInWindow(session: {

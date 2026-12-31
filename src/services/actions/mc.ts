@@ -10,7 +10,7 @@ import {
   requireRoleForAction,
   AuthorizationError,
 } from "@/middleware/auth/guards";
-import { mcApplicationSchema, mcReviewSchema } from "@/models/validation/schemas";
+import { mcApplicationSchema, requestReviewSchema } from "@/models/validation/schemas";
 import {
   coversSession,
   hasEnoughLeave,
@@ -19,6 +19,7 @@ import {
 } from "@/services/leave/rules";
 import { loadClosedDates } from "@/services/leave/closures";
 import { startOfToday } from "@/services/queries/common";
+import { toUtcDate } from "@/lib/dateTime";
 import { checkMCUpload } from "@/lib/uploads";
 import { attachFile } from "@/services/files/attachments";
 import { formatDate, formatTimeRange } from "@/lib/format";
@@ -30,10 +31,6 @@ import {
 } from "@/services/notifications/alerts";
 import { fail, firstErrors, guarded, ok, type ActionResult } from "./result";
 import { safeReturnTo } from "./returnTo";
-
-function toUtcDate(value: string): Date {
-  return new Date(`${value}T00:00:00.000Z`);
-}
 
 export async function submitMCApplication(
   _prev: ActionResult | null,
@@ -243,7 +240,7 @@ export async function reviewMCApplication(
   return guarded(async () => {
     const admin = await requireRoleForAction(Role.ADMIN, Role.SYSTEM_ADMIN);
 
-    const parsed = mcReviewSchema.safeParse({
+    const parsed = requestReviewSchema.safeParse({
       id: formData.get("id"),
       decision: formData.get("decision"),
       reviewNote: formData.get("reviewNote") ?? undefined,
@@ -728,48 +725,6 @@ export async function withdrawMCApplication(
     await prisma.approvalRequest.delete({ where: { id } });
     revalidatePath("/", "layout");
     return ok("MC application withdrawn.");
-  });
-}
-
-export async function setLeaveEntitlement(
-  _prev: ActionResult | null,
-  formData: FormData,
-): Promise<ActionResult> {
-  return guarded(async () => {
-    await requireRoleForAction(Role.ADMIN, Role.SYSTEM_ADMIN);
-
-    const userId = String(formData.get("userId") ?? "");
-    const leaveTypeId = String(formData.get("leaveTypeId") ?? "");
-    const entitled = Number(formData.get("entitled"));
-
-    if (!userId || !leaveTypeId) return fail("Pick a person and a leave type.");
-    if (!Number.isFinite(entitled) || entitled < 0 || entitled > 365) {
-      return fail("Enter a number of days between 0 and 365.", {
-        entitled: "0 to 365.",
-      });
-    }
-
-    const year = startOfToday().getUTCFullYear();
-    const existing = await prisma.leaveBalance.findUnique({
-      where: { userId_leaveTypeId_year: { userId, leaveTypeId, year } },
-      select: { used: true },
-    });
-
-    if (existing && entitled < Number(existing.used)) {
-      return fail(
-        `${existing.used} days are already approved, so the entitlement cannot go below that.`,
-        { entitled: `At least ${existing.used}.` },
-      );
-    }
-
-    await prisma.leaveBalance.upsert({
-      where: { userId_leaveTypeId_year: { userId, leaveTypeId, year } },
-      create: { userId, leaveTypeId, year, entitled, used: 0 },
-      update: { entitled },
-    });
-
-    revalidatePath("/", "layout");
-    return ok("Entitlement updated.");
   });
 }
 

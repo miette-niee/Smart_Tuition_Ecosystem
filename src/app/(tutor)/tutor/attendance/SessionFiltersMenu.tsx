@@ -6,7 +6,7 @@ import { FilterButton } from "@/components/ui/FilterButton";
 import { Modal } from "@/components/ui/Modal";
 import { Select, type SelectOption } from "@/components/ui/Select";
 
-export interface SessionFilterDef {
+interface SessionFilterDef {
   key: string;
   label: string;
   placeholder: string;

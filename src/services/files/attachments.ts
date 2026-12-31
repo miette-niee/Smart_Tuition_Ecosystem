@@ -2,7 +2,7 @@ import { AttachmentOwner, type Prisma } from "@prisma/client";
 import { prisma } from "@/models/db/prisma";
 import { storeUpload } from "@/lib/uploads";
 
-export type AttachStorageKind =
+type AttachStorageKind =
   | "homework"
   | "materials"
   | "comments"

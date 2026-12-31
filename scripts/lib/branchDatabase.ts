@@ -1,8 +1,9 @@
 import "./loadEnv.mjs";
+import { PrismaClient } from "@prisma/client";
 import { PrismaClient as ControlPlanePrismaClient } from "../../node_modules/.prisma-control-plane/client";
 import { readBranchSecretFile } from "../../src/lib/tenancy/fileSecretStore";
 
-export interface BranchRef {
+interface BranchRef {
   slug: string;
   dbDirectSecretArn: string;
 }
@@ -30,7 +31,7 @@ export async function branchDirectUrl(branch: BranchRef): Promise<string> {
   return secret.directUrl;
 }
 
-export async function resolveBranch(slug?: string) {
+async function resolveBranch(slug?: string) {
   const controlPlane = new ControlPlanePrismaClient();
   try {
     return slug
@@ -44,7 +45,19 @@ export async function resolveBranch(slug?: string) {
   }
 }
 
-export function databaseLabel(url: string): string {
+function databaseLabel(url: string): string {
   const parsed = new URL(url);
   return `${parsed.hostname}:${parsed.port || "5432"}${parsed.pathname}`;
+}
+
+export async function connectToBranch(slug?: string): Promise<{ prisma: PrismaClient; source: string }> {
+  const branch = await resolveBranch(slug).catch(() => null);
+  if (!branch) {
+    return { prisma: new PrismaClient(), source: "DATABASE_URL — no branch found in the control plane" };
+  }
+  const url = await branchDirectUrl(branch);
+  return {
+    prisma: new PrismaClient({ datasources: { db: { url } } }),
+    source: `branch "${branch.slug}" (${databaseLabel(url)})`,
+  };
 }

@@ -13,7 +13,6 @@ import { formatMoney } from "@/lib/format";
 interface Line {
   id: string;
   description: string;
-  quantity: number;
   lineTotal: number;
 }
 

@@ -10,7 +10,7 @@ import { StepForm, type FormStep } from "@/components/feature/StepForm";
 import { saveRoute } from "@/services/actions/transport";
 import { minutesToTime } from "@/lib/format";
 
-export interface RouteDraft {
+interface RouteDraft {
   id: string;
   name: string;
   areasServed: string;

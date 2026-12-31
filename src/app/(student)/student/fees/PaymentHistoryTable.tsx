@@ -18,7 +18,7 @@ import {
   monthLabel,
 } from "@/lib/format";
 
-export interface HistoryInvoice {
+interface HistoryInvoice {
   id: string;
   period: string;
   total: number;

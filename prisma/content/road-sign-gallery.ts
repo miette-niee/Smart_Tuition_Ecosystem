@@ -19,7 +19,6 @@ function titleCase(text: string): string {
     .split(" ")
     .map((word, index) => {
       if (word === "") return word;
-      // Preserve all-caps acronyms/abbreviations (e.g. "AWAS", "JKR", "ATM").
       if (word === word.toUpperCase() && /[A-Z]/.test(word)) return word;
       const lower = word.toLowerCase();
       if (index > 0 && MINOR_WORDS.has(lower)) return lower;
@@ -28,15 +27,6 @@ function titleCase(text: string): string {
     .join(" ");
 }
 
-/**
- * The dataset's own `image_description` is a scrape of Wikipedia captions —
- * useful as raw material, but not always a name you'd put on a lesson card:
- * some are missing, some carry a "(Option 1)" dataset-only qualifier, some
- * are a full sentence rather than a name. These overrides give the sign its
- * proper, concise name; everything not listed here falls back to
- * title-casing the raw description (splitting off anything after the first
- * comma as extra detail folded into the description instead).
- */
 const NAME_OVERRIDES: Record<number, string> = {
   11: "General Caution",
   12: "General Caution",
@@ -123,7 +113,6 @@ const NAME_OVERRIDES: Record<number, string> = {
   340: "RFID (MyRFID) Lane Marker",
 };
 
-/** Fully custom description, for signs a keyword rule can't phrase well. */
 const DESCRIPTION_OVERRIDES: Record<number, string> = {
   20: "The road ahead has two close junctions. Do not enter the first junction on the right — it is closed to traffic.",
   21: "The road ahead has two close junctions. Do not enter the first junction on the left — it is closed to traffic.",

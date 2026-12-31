@@ -9,27 +9,33 @@ import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { MetaItem } from "@/components/ui/MetaItem";
 import { DAY_NAMES, formatDate, formatTimeRange } from "@/lib/format";
-import type { getMissedSessionsForStudent, getUpcomingSessionsForStudent } from "@/services/queries/student";
 import { FilterBar } from "@/components/ui/FilterBar";
 import { toDateKey } from "@/lib/dateTime";
 
-type UpcomingSession = Awaited<ReturnType<typeof getUpcomingSessionsForStudent>>[number];
-type MissedSession = Awaited<ReturnType<typeof getMissedSessionsForStudent>>[number];
+export interface PickableSession {
+  id: string;
+  date: Date;
+  startTime: number;
+  endTime: number;
+  subjectName: string;
+  gradeLevel: string;
+  roomName: string | null;
+}
 
 export function ReschedulePicker({
   upcoming,
   missed,
   focusDate,
 }: {
-  upcoming: UpcomingSession[];
-  missed: MissedSession[];
+  upcoming: PickableSession[];
+  missed: PickableSession[];
   focusDate?: string;
 }) {
   const [term, setTerm] = useState("");
   const [subject, setSubject] = useState("");
   const [dateFilter, setDateFilter] = useState(focusDate ?? "");
 
-  const onDate = (session: UpcomingSession | MissedSession) =>
+  const onDate = (session: PickableSession) =>
     !dateFilter || toDateKey(session.date) === dateFilter;
 
   const missedShown = missed.filter(onDate);
@@ -37,14 +43,14 @@ export function ReschedulePicker({
   const subjectOptions = [
     ...new Map(
       upcoming.map((session) => [
-        session.courseOffering.subject.name,
-        { value: session.courseOffering.subject.name, label: session.courseOffering.subject.name },
+        session.subjectName,
+        { value: session.subjectName, label: session.subjectName },
       ]),
     ).values(),
   ];
 
   const filtered = upcoming.filter((session) => {
-    const name = session.courseOffering.subject.name;
+    const name = session.subjectName;
     return (
       onDate(session) &&
       (!subject || name === subject) &&
@@ -146,17 +152,17 @@ export function ReschedulePicker({
   );
 }
 
-function SessionRow({ session }: { session: UpcomingSession | MissedSession }) {
+function SessionRow({ session }: { session: PickableSession }) {
   return (
     <li className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-border p-3">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
           <p className="text-sm font-medium text-primary">
-            {session.courseOffering.subject.name}
+            {session.subjectName}
           </p>
           <span className="inline-flex items-center gap-1.5 text-xs text-secondary">
             <GraduationCap className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />
-            {session.courseOffering.subject.gradeLevel.label}
+            {session.gradeLevel}
           </span>
         </div>
         <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-secondary">
@@ -166,9 +172,9 @@ function SessionRow({ session }: { session: UpcomingSession | MissedSession }) {
           <MetaItem icon={Clock}>
             {formatTimeRange(session.startTime, session.endTime)}
           </MetaItem>
-          {(session.room?.name ?? session.courseOffering.room?.name) && (
+          {session.roomName && (
             <MetaItem icon={DoorOpen}>
-              {session.room?.name ?? session.courseOffering.room?.name}
+              {session.roomName}
             </MetaItem>
           )}
         </p>

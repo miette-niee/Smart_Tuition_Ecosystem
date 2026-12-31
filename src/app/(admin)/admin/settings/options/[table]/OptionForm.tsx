@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/Input";
 import { StepForm, type FormStep } from "@/components/feature/StepForm";
 import { saveLookupOption } from "@/services/actions/admin";
 
-export interface OptionDraft {
+interface OptionDraft {
   id: string;
   code: string;
   label: string;

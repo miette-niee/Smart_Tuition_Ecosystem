@@ -6,7 +6,7 @@ import { ActionButton } from "@/components/feature/ActionForm";
 import { reviewRouteChange } from "@/services/actions/transport";
 import { formatDate } from "@/lib/format";
 
-export interface RouteRequestRow {
+interface RouteRequestRow {
   id: string;
   driverName: string;
   currentRouteName: string | null;

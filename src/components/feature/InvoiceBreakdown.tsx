@@ -1,6 +1,6 @@
 import { formatMoney } from "@/lib/format";
 
-export interface InvoiceLineData {
+interface InvoiceLineData {
   id: string;
   description: string;
   lineTotal: number;

@@ -9,12 +9,12 @@ export interface ImportedQuestion {
   correctIndices?: number[];
 }
 
-export interface QuizImportRowError {
+interface QuizImportRowError {
   rowNumber: number;
   message: string;
 }
 
-export interface QuizImportParseResult {
+interface QuizImportParseResult {
   questions: ImportedQuestion[];
   errors: QuizImportRowError[];
 }

@@ -28,7 +28,7 @@ const DOT: Record<SegmentTone, string> = {
   soft: "bg-secondary",
 };
 
-export interface LinePoint {
+interface LinePoint {
   label: string;
   value: number | null;
   detail?: string;
@@ -80,19 +80,15 @@ export function LineChart({
   max,
   format = (value: number) => value.toLocaleString("en-GB"),
   threshold,
-  tone = "neutral",
-  className,
 }: {
   points: LinePoint[];
   max?: number;
   format?: (value: number) => string;
   threshold?: { value: number; label: string };
-  tone?: SegmentTone;
-  className?: string;
 }) {
   const values = points.flatMap((point) => (point.value === null ? [] : [point.value]));
   if (values.length === 0) {
-    return <p className={cn("text-sm text-secondary", className)}>Nothing to chart yet.</p>;
+    return <p className="text-sm text-secondary">Nothing to chart yet.</p>;
   }
 
   const ceiling = max ?? niceCeiling(Math.max(...values, threshold?.value ?? 0));
@@ -105,7 +101,7 @@ export function LineChart({
   const lastIndex = points.findLastIndex((point) => point.value !== null);
 
   return (
-    <div className={cn("flex flex-col gap-1", className)}>
+    <div className="flex flex-col gap-1">
       {threshold && (
         <p className="flex items-center justify-end gap-1.5 text-[11px] font-medium text-error">
           <span className="w-4 border-t border-dashed border-error/70" aria-hidden />
@@ -135,7 +131,7 @@ export function LineChart({
 
           <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible" aria-hidden>
             {segments.map((segment, index) => (
-              <path key={`area-${index}`} d={areaPath(segment)} className={AREA[tone]} />
+              <path key={`area-${index}`} d={areaPath(segment)} className={AREA.neutral} />
             ))}
             {segments.map((segment, index) => (
               <path
@@ -146,7 +142,7 @@ export function LineChart({
                 strokeLinejoin="round"
                 strokeLinecap="round"
                 vectorEffect="non-scaling-stroke"
-                className={STROKE[tone]}
+                className={STROKE.neutral}
               />
             ))}
           </svg>
@@ -163,7 +159,7 @@ export function LineChart({
                 <span
                   className={cn(
                     "h-2.5 w-2.5 rounded-full ring-2 ring-bg transition-transform group-hover:scale-150",
-                    DOT[point.tone ?? tone],
+                    DOT[point.tone ?? "neutral"],
                   )}
                 />
                 {index === lastIndex && (
@@ -209,7 +205,7 @@ export function LineChart({
   );
 }
 
-export interface DonutSlice {
+interface DonutSlice {
   label: string;
   value: number;
   tone: SegmentTone;
@@ -225,17 +221,15 @@ export function DonutChart({
   format = (value: number) => value.toLocaleString("en-GB"),
   centerValue,
   centerLabel,
-  className,
 }: {
   slices: DonutSlice[];
   format?: (value: number) => string;
   centerValue: string;
   centerLabel: string;
-  className?: string;
 }) {
   const total = slices.reduce((sum, slice) => sum + slice.value, 0);
   if (total <= 0) {
-    return <p className={cn("text-sm text-secondary", className)}>Nothing to chart yet.</p>;
+    return <p className="text-sm text-secondary">Nothing to chart yet.</p>;
   }
 
   const visible = slices.filter((slice) => slice.value > 0);
@@ -244,7 +238,7 @@ export function DonutChart({
   const offsets = lengths.map((_, index) => lengths.slice(0, index).reduce((sum, length) => sum + length, 0));
 
   return (
-    <div className={cn("flex flex-wrap items-center gap-6", className)}>
+    <div className="flex flex-wrap items-center gap-6">
       <div className="relative h-36 w-36 shrink-0">
         <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90 overflow-visible">
           <circle cx="50" cy="50" r={DONUT_RADIUS} fill="none" strokeWidth={14} className="stroke-surface" />

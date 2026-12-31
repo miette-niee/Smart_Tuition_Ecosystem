@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowLeft, Calendar, Clock, DoorOpen, GraduationCap, User } from "lucide-react";
-import { Role } from "@prisma/client";
+import { AttendanceStatus, Role } from "@prisma/client";
 import { requireRole } from "@/middleware/auth/guards";
 import {
   getClassAttendanceForStudent,
@@ -31,7 +31,6 @@ import {
   monthNameLabel,
 } from "@/lib/format";
 import { notFound } from "next/navigation";
-import { AttendanceStatus } from "@prisma/client";
 import { ClassStream } from "./ClassStream";
 import { Classwork } from "./Classwork";
 import { AttendanceFilters } from "./AttendanceFilters";

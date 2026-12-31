@@ -7,7 +7,7 @@ import { useToast } from "@/components/ui/Toast";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
 
-export type SidebarOrderItem = { href: string; label: string };
+type SidebarOrderItem = { href: string; label: string };
 
 export function SidebarOrderEditor({ items }: { items: SidebarOrderItem[] }) {
   const [order, setOrder] = useState(items);

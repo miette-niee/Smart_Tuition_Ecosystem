@@ -195,7 +195,16 @@ export default async function TutorDashboard({
       <PageHeader
         title={`Hello, ${user.name.split(" ")[0]}`}
         description="Your classes and anything waiting on you."
-        action={<StaffClockButton today={todayAttendance} />}
+        action={
+          <StaffClockButton
+            today={
+              todayAttendance && {
+                clockInAt: todayAttendance.clockInAt,
+                clockOutAt: todayAttendance.clockOutAt,
+              }
+            }
+          />
+        }
       />
 
       <NoticeBoard notices={notices} />

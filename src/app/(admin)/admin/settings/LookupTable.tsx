@@ -4,11 +4,10 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 
-export interface LookupRow {
+interface LookupRow {
   id: string;
   code: string;
   label: string;
-  sortOrder: number;
   isActive: boolean;
   usage?: number;
 }

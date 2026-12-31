@@ -1,6 +1,6 @@
 import { RequestStatus } from "@prisma/client";
 import { prisma } from "@/models/db/prisma";
-import { addDays, minutesNowAtCenter, startOfToday, toDateKey } from "@/lib/dateTime";
+import { addDays, dayKey, minutesNowAtCenter, startOfToday } from "@/lib/dateTime";
 import { formatDate } from "@/lib/format";
 import {
   driverDailyRun,
@@ -12,10 +12,6 @@ import {
 
 const APPROACH_WINDOW_MINUTES = 10;
 const LICENCE_WARNING_DAYS = 30;
-
-function dayKey(): string {
-  return toDateKey(startOfToday());
-}
 
 export async function sweepApproachingPickups(): Promise<number> {
   const nowMinutes = minutesNowAtCenter();

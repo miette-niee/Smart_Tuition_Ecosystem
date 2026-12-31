@@ -62,7 +62,7 @@ export function uploadKey(kind: string, storedName: string): string {
   return `uploads/${kind}/${storedName}`;
 }
 
-export type StoredUpload = {
+type StoredUpload = {
   url: string;
   fileName: string;
   ext: string;
@@ -124,16 +124,6 @@ async function checkUpload(
 }
 
 export async function checkHomeworkUpload(file: File): Promise<string | null> {
-  return checkUpload(
-    file,
-    ALLOWED_EXTENSIONS,
-    MAX_UPLOAD_BYTES,
-    "Only Word, Excel, PowerPoint, PDF, CSV, image or audio files are accepted.",
-    "Files must be under 10MB.",
-  );
-}
-
-export async function checkHomeworkMaterialUpload(file: File): Promise<string | null> {
   return checkUpload(
     file,
     ALLOWED_EXTENSIONS,

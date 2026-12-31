@@ -97,7 +97,7 @@ export function SessionReplacementsTable({
                 {pending ? (
                   <>
                     <td className="max-w-xs px-4 py-3 align-top">
-                      <p className="truncate text-secondary" title={row.reason ?? ""}>
+                      <p className="truncate text-secondary" title={row.reason}>
                         {row.reason || "—"}
                       </p>
                     </td>

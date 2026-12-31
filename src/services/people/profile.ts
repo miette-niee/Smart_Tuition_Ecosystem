@@ -6,14 +6,14 @@ import { prisma } from "@/models/db/prisma";
 import type { ProfileInfoValues } from "./profileValues";
 import { toDateKey } from "@/lib/dateTime";
 
-export type MedicalFields = {
+type MedicalFields = {
   medicalNotes: string | null;
   allergies: string | null;
   insuranceCompanyName: string | null;
   hospitalPhone: string | null;
 };
 
-export type BankingFields = {
+type BankingFields = {
   bankBeneficiaryName: string | null;
   bankName: string | null;
   bankAccountNumber: string | null;
@@ -22,7 +22,7 @@ export type BankingFields = {
   tinNumber: string | null;
 };
 
-export const EMPTY_MEDICAL: MedicalFields = {
+const EMPTY_MEDICAL: MedicalFields = {
   medicalNotes: null,
   allergies: null,
   insuranceCompanyName: null,
@@ -40,7 +40,7 @@ export function medicalUpsert(
   });
 }
 
-export async function readMedical(userId: string): Promise<MedicalFields> {
+async function readMedical(userId: string): Promise<MedicalFields> {
   const row = await prisma.personMedicalProfile.findUnique({
     where: { userId },
     select: {
@@ -111,7 +111,7 @@ export async function writeAiWidgetEnabled(
   });
 }
 
-export const EMPLOYMENT_TYPE_CODES = ["PART_TIME", "FULL_TIME"] as const;
+const EMPLOYMENT_TYPE_CODES = ["PART_TIME", "FULL_TIME"] as const;
 
 export async function employmentTypeIdForCode(
   code: string,

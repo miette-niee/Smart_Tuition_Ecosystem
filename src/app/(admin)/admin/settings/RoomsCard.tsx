@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/Input";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { saveRoom, deleteRoom } from "@/services/actions/rooms";
 
-export interface RoomRow {
+interface RoomRow {
   id: string;
   name: string;
   capacity: number;

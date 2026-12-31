@@ -14,7 +14,6 @@ function splitDateTime(value: string): { date: string; time: string } {
 export function DateTimePicker({
   label,
   hint,
-  error,
   name,
   value,
   defaultValue,
@@ -22,7 +21,6 @@ export function DateTimePicker({
 }: {
   label?: React.ReactNode;
   hint?: string;
-  error?: string;
   name?: string;
   value?: string;
   defaultValue?: string;
@@ -40,7 +38,7 @@ export function DateTimePicker({
   }
 
   return (
-    <Field label={label} hint={hint} error={error}>
+    <Field label={label} hint={hint}>
       <input type="hidden" name={name} value={currentValue} />
       <div className="grid grid-cols-[minmax(0,1fr)_8rem] gap-2">
         <DatePicker

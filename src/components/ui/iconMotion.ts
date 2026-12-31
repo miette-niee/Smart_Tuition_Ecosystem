@@ -80,7 +80,7 @@ import {
 } from "lucide-react";
 import { RepeatLoop } from "@/components/layout/RepeatLoop";
 
-export type IconMotion =
+type IconMotion =
   | "strike"
   | "tiles"
   | "turn"

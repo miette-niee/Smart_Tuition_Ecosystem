@@ -1,6 +1,6 @@
 import { cn } from "@/lib/cn";
 
-export type PatternTheme =
+type PatternTheme =
   | "maths"
   | "science"
   | "language"
@@ -29,7 +29,7 @@ function hashHue(name: string): number {
   return 15 + (hash % 12) * 30;
 }
 
-export function subjectHue(subjectName: string): number {
+function subjectHue(subjectName: string): number {
   const name = subjectName.trim().toLowerCase();
   return SUBJECT_HUES.find(([pattern]) => pattern.test(name))?.[1] ?? hashHue(name);
 }
@@ -38,7 +38,7 @@ export function subjectTintStyle(subjectName: string): React.CSSProperties {
   return { "--tint": `hsl(${subjectHue(subjectName)} 78% 58%)` } as React.CSSProperties;
 }
 
-export function patternThemeFor(subjectName: string): PatternTheme {
+function patternThemeFor(subjectName: string): PatternTheme {
   const name = subjectName.toLowerCase();
   if (/(add(itional)? )?math|matemat|algebra|calculus/.test(name)) return "maths";
   if (/science|physic|chemis|biolog|sains/.test(name)) return "science";
@@ -126,7 +126,7 @@ function Glyphs({ theme }: { theme: PatternTheme }) {
   }
 }
 
-export function SubjectPattern({
+function SubjectPattern({
   theme,
   className,
   style,

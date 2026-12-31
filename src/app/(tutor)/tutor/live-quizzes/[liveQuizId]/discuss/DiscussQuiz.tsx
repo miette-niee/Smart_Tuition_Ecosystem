@@ -13,7 +13,6 @@ interface QuestionStat {
   correctCount: number;
   wrongCount: number;
   timedOutCount: number;
-  missedCount: number;
 }
 
 function CorrectWrongBar({

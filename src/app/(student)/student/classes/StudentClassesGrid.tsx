@@ -11,7 +11,7 @@ import { reorderStudentClasses } from "@/services/actions/enrolment";
 import { cn } from "@/lib/cn";
 import { DAY_NAMES, courseOfferingDisplayName, formatTimeRange } from "@/lib/format";
 
-export type StudentClassCard = {
+type StudentClassCard = {
   courseOfferingId: string;
   name: string | null;
   subjectName: string;

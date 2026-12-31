@@ -28,8 +28,6 @@ import {
   type ProfileStepContext,
 } from "@/components/feature/profileSteps";
 
-export type { ProfileInfoValues };
-
 export function ProfileInfoEditor({
   role,
   values,

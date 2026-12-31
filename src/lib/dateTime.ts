@@ -26,6 +26,14 @@ export function toDateKey(date: Date): string {
   return `${date.getUTCFullYear()}-${month}-${day}`;
 }
 
+export function dayKey(): string {
+  return toDateKey(startOfToday());
+}
+
+export function toUtcDate(value: string): Date {
+  return new Date(`${value}T00:00:00.000Z`);
+}
+
 export function minutesNowAtCenter(now: Date = new Date()): number {
   const [hour, minute] = new Intl.DateTimeFormat("en-GB", {
     timeZone: CENTER_TIME_ZONE,

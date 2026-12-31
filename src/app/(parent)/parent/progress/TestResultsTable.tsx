@@ -10,7 +10,7 @@ import { AttachmentTiles } from "@/components/feature/AttachmentTiles";
 import { FilteredEmptyState } from "@/components/feature/FilteredEmptyState";
 import { formatDate } from "@/lib/format";
 
-export interface TestResultRow {
+interface TestResultRow {
   id: string;
   testName: string;
   subjectName: string;

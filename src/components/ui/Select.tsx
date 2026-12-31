@@ -15,14 +15,13 @@ export interface SelectOption {
   disabled?: boolean;
 }
 
-export interface SelectProps {
+interface SelectProps {
   label?: React.ReactNode;
   error?: string;
   hint?: string;
   options: SelectOption[];
   placeholder?: string;
   className?: string;
-  id?: string;
   name?: string;
   required?: boolean;
   disabled?: boolean;
@@ -40,7 +39,6 @@ export function Select({
   options,
   placeholder,
   className,
-  id,
   name,
   required,
   disabled,
@@ -50,8 +48,7 @@ export function Select({
   "aria-label": ariaLabel,
   opensUpward = false,
 }: SelectProps) {
-  const generatedId = useId();
-  const selectId = id ?? generatedId;
+  const selectId = useId();
   const containerRef = useRef<HTMLDivElement>(null);
   const hiddenInputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);

@@ -129,7 +129,14 @@ export default async function DriverDashboard() {
         description="Your routes for today, and how the month is going."
         action={
           <div className="flex flex-wrap items-center gap-2">
-            <StaffClockButton today={todayAttendance} />
+            <StaffClockButton
+              today={
+                todayAttendance && {
+                  clockInAt: todayAttendance.clockInAt,
+                  clockOutAt: todayAttendance.clockOutAt,
+                }
+              }
+            />
             <Link href="/driver/duty">
               <Button variant={driver.onDuty ? "secondary" : "primary"}>
                 {driver.onDuty ? "Manage duty" : "Go on duty"}

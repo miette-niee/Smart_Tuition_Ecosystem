@@ -2,7 +2,7 @@ import { ConversationKind } from "@prisma/client";
 import { prisma } from "@/models/db/prisma";
 import { loadConversationMessages, type LoadedConversationMessage } from "@/services/conversations";
 
-export interface CustomGroupThread {
+interface CustomGroupThread {
   id: string;
   courseOfferingId: string | null;
   name: string;

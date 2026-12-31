@@ -19,7 +19,7 @@ const COLUMNS = [
 ] as const;
 type ColumnKey = (typeof COLUMNS)[number]["key"];
 
-export interface PendingMCRow {
+interface PendingMCRow {
   id: string;
   applicantId: string;
   applicantName: string;

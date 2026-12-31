@@ -2,11 +2,11 @@ import { prisma } from "@/models/db/prisma";
 
 export type ToneCode = "INFO" | "WARNING" | "SUCCESS";
 
-export const TONE_CODES: readonly ToneCode[] = ["INFO", "WARNING", "SUCCESS"];
+const TONE_CODES: readonly ToneCode[] = ["INFO", "WARNING", "SUCCESS"];
 
 export type AnnounceToneCode = "INFO" | "WARNING" | "URGENT";
 
-export const ANNOUNCE_TONE_CODES: readonly AnnounceToneCode[] = [
+const ANNOUNCE_TONE_CODES: readonly AnnounceToneCode[] = [
   "INFO",
   "WARNING",
   "URGENT",
@@ -68,7 +68,7 @@ export type AudienceCode =
   | "ADMIN"
   | "SYSTEM_ADMIN";
 
-export const AUDIENCE_CODES: readonly AudienceCode[] = [
+const AUDIENCE_CODES: readonly AudienceCode[] = [
   "ALL",
   "STUDENT",
   "PARENT",

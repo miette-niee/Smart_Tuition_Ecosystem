@@ -36,7 +36,7 @@ export async function getLeaveBalances(userId: string) {
   });
 }
 
-export type LeaveBalanceRow = Awaited<
+type LeaveBalanceRow = Awaited<
   ReturnType<typeof getLeaveBalances>
 >[number];
 

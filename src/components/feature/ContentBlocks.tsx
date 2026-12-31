@@ -16,17 +16,15 @@ const HEADINGS = {
 export async function ContentBlocks({
   pageKey,
   tokens = {},
-  className,
 }: {
   pageKey: string;
   tokens?: Record<string, string | number>;
-  className?: string;
 }) {
   const blocks = await getContentBlocks(pageKey, tokens);
   if (blocks.length === 0) return null;
 
   return (
-    <div className={cn("flex flex-col gap-3", className)}>
+    <div className="flex flex-col gap-3">
       {blocks.map((block) => (
         <section
           key={block.id}

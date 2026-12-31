@@ -45,7 +45,7 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-export function censorText(text: string, bannedWords: string[]): { censored: string; matchCount: number } {
+function censorText(text: string, bannedWords: string[]): { censored: string; matchCount: number } {
   if (bannedWords.length === 0 || !text) return { censored: text, matchCount: 0 };
 
   const pattern = new RegExp(`\\b(${bannedWords.map(escapeRegExp).join("|")})\\b`, "gi");
@@ -57,22 +57,21 @@ export function censorText(text: string, bannedWords: string[]): { censored: str
   return { censored, matchCount };
 }
 
-export interface ModerationOutcome {
+interface ModerationOutcome {
   body: string;
-  violated: boolean;
   warning: string | null;
 }
 
 export async function moderateStudentText(studentUserId: string, text: string): Promise<ModerationOutcome> {
   const bannedWords = await getBannedWords();
   const { censored, matchCount } = censorText(text, bannedWords);
-  if (matchCount === 0) return { body: text, violated: false, warning: null };
+  if (matchCount === 0) return { body: text, warning: null };
 
   const studentProfile = await prisma.studentProfile.findUnique({
     where: { userId: studentUserId },
     select: { id: true, profanityViolationCount: true },
   });
-  if (!studentProfile) return { body: censored, violated: true, warning: null };
+  if (!studentProfile) return { body: censored, warning: null };
 
   const count = studentProfile.profanityViolationCount + 1;
   await prisma.studentProfile.update({
@@ -106,5 +105,5 @@ export async function moderateStudentText(studentUserId: string, text: string): 
     warning = "You have been muted for 1 week for repeated use of banned language.";
   }
 
-  return { body: censored, violated: true, warning };
+  return { body: censored, warning };
 }

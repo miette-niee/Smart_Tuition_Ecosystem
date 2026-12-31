@@ -17,7 +17,7 @@ export type QuizDifficulty = "easy" | "medium" | "hard";
 const OPTION_COUNT = 4;
 const WRONG_POOL_SIZE = 7;
 
-export function shuffle<T>(items: T[]): T[] {
+function shuffle<T>(items: T[]): T[] {
   const copy = [...items];
   for (let i = copy.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -29,7 +29,7 @@ export function shuffle<T>(items: T[]): T[] {
 const APPEARANCE_WORDS =
   /\b(red|blue|yellow|white|black|green|orange|brown|amber|grey|gray|circle|circular|diamond|triangle|triangular|rectangle|rectangular|octagon|octagonal|square|border|arrow|symbol|shape)\b/i;
 
-export function meaningOf(description: string): string {
+function meaningOf(description: string): string {
   const sentences = description.match(/[^.!?]+[.!?]+/g)?.map((s) => s.trim()) ?? [description];
   let start = 0;
   while (start < sentences.length - 1 && APPEARANCE_WORDS.test(sentences[start])) start++;
@@ -134,7 +134,7 @@ function pickWrongAnswers(decoys: string[], similarMostFirst: string[], difficul
   return shuffle(similarMostFirst.slice(-WRONG_POOL_SIZE)).slice(0, needed);
 }
 
-export function oneSignPerAnswer(signs: QuizSign[]): QuizSign[] {
+function oneSignPerAnswer(signs: QuizSign[]): QuizSign[] {
   const byAnswer = new Map<string, QuizSign[]>();
   for (const sign of signs) byAnswer.set(answerOf(sign), [...(byAnswer.get(answerOf(sign)) ?? []), sign]);
   return [...byAnswer.values()].map((variants) => shuffle(variants)[0]);

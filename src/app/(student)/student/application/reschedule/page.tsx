@@ -8,7 +8,21 @@ import {
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
 import { resolveDateParam } from "@/lib/dateParam";
-import { ReschedulePicker } from "./ReschedulePicker";
+import { ReschedulePicker, type PickableSession } from "./ReschedulePicker";
+
+type StudentSession = Awaited<ReturnType<typeof getUpcomingSessionsForStudent>>[number];
+
+function toPickable(session: StudentSession): PickableSession {
+  return {
+    id: session.id,
+    date: session.date,
+    startTime: session.startTime,
+    endTime: session.endTime,
+    subjectName: session.courseOffering.subject.name,
+    gradeLevel: session.courseOffering.subject.gradeLevel.label,
+    roomName: session.room?.name ?? session.courseOffering.room?.name ?? null,
+  };
+}
 
 export default async function StudentReschedulePage({
   searchParams,
@@ -36,7 +50,11 @@ export default async function StudentReschedulePage({
         description="Pick a class to move to a different session with the same tutor."
       />
 
-      <ReschedulePicker upcoming={upcoming} missed={missed} focusDate={focusDate} />
+      <ReschedulePicker
+        upcoming={upcoming.map(toPickable)}
+        missed={missed.map(toPickable)}
+        focusDate={focusDate}
+      />
     </>
   );
 }

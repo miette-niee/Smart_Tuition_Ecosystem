@@ -17,7 +17,7 @@ import { DayAvailabilityGrid } from "@/components/feature/DayAvailabilityGrid";
 
 const WEEKDAY_OPTIONS = DAY_OPTIONS.filter((option) => option.value !== "0");
 
-export interface OfferingDraft {
+interface OfferingDraft {
   id: string;
   name: string | null;
   subjectId: string;
@@ -29,12 +29,12 @@ export interface OfferingDraft {
   feePerTerm: number;
 }
 
-export interface RoomOption {
+interface RoomOption {
   name: string;
   capacity: number;
 }
 
-export interface RoomBooking {
+interface RoomBooking {
   dayOfWeek: number;
   startTime: number;
   endTime: number;

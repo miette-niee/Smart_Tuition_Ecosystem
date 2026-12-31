@@ -9,8 +9,6 @@ import { startOfToday } from "@/services/queries/common";
 import { requireUser } from "@/middleware/auth/guards";
 import { toDateKey } from "@/lib/dateTime";
 
-export type { CalendarMode };
-
 export function resolveCalendarMode(value: string | undefined): CalendarMode {
   return value === "week" || value === "agenda" ? value : "month";
 }

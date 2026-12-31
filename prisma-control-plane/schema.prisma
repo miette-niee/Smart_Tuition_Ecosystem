@@ -1,20 +1,3 @@
-// Control plane — multi-tenant retrofit (ported from the tuition repo's own
-// multi-tenant work; see docs/MIGRATION_PLAN.md).
-//
-// This is a SEPARATE database from the 90-model branch schema at
-// prisma/schema.prisma on purpose: every tuition centre's branch gets its own
-// physically isolated Postgres database (see Branch.dbPooledSecretArn /
-// dbDirectSecretArn below), and this control-plane database is the one
-// deliberately shared piece — it holds no student/staff/financial data at
-// all, only routing metadata (which branch database a request should talk
-// to) and the small set of accounts that need a cross-branch view
-// (ControlPlaneUser). Never store a raw connection string here — only
-// Secrets Manager ARNs, resolved at request time by
-// src/models/db/branchClientFactory.ts.
-//
-// Conventions match prisma/schema.prisma: PascalCase/camelCase in Prisma,
-// snake_case in Postgres via @@map/@map; UUID v7 primary keys.
-
 generator client {
   provider = "prisma-client-js"
   output   = "../node_modules/.prisma-control-plane/client"
@@ -143,7 +126,7 @@ model BranchProvisioningRun {
   /// create_database | create_role | store_secrets | migrate |
   /// seed_reference_data | seed_first_admin | activate
   step   String
-  status String // SUCCEEDED | FAILED
+  status String /// SUCCEEDED | FAILED
   error  String?
 
   startedAt  DateTime  @default(now()) @map("started_at")
@@ -161,7 +144,7 @@ model BranchMigrationRun {
   branch   Branch @relation(fields: [branchId], references: [id])
 
   migrationName String  @map("migration_name")
-  status        String // SUCCEEDED | FAILED
+  status        String /// SUCCEEDED | FAILED
   error         String?
 
   ranAt DateTime @default(now()) @map("ran_at")

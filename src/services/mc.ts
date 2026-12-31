@@ -14,7 +14,6 @@ export interface MCRow {
   leaveTypeId?: string | null;
   leaveTypeLabel?: string | null;
   daysDeducted?: number | null;
-  reviewedByName?: string | null;
 }
 
 export interface MCApplicationLike {
@@ -30,7 +29,6 @@ export interface MCApplicationLike {
   category?: { label: string } | null;
   onBehalfOfName?: string | null;
   leaveType?: { id: string; label: string } | null;
-  reviewedBy?: { name: string } | null;
 }
 
 export function toMCRow(application: MCApplicationLike): MCRow {
@@ -48,6 +46,5 @@ export function toMCRow(application: MCApplicationLike): MCRow {
     leaveTypeId: application.leaveType?.id ?? null,
     leaveTypeLabel: application.leaveType?.label ?? null,
     daysDeducted: application.daysDeducted ? Number(application.daysDeducted) : null,
-    reviewedByName: application.reviewedBy?.name ?? null,
   };
 }

@@ -8,27 +8,17 @@ import { Input } from "@/components/ui/Input";
 import { ActionForm } from "@/components/feature/ActionForm";
 import { markAttendanceByCode } from "@/services/actions/attendance";
 
-export function MarkAttendanceByCodeButton({
-  label = "Mark Attendance",
-  variant = "primary",
-  size = "md",
-}: {
-  label?: string;
-  variant?: "primary" | "secondary" | "ghost";
-  size?: "sm" | "md";
-}) {
+export function MarkAttendanceByCodeButton() {
   const [open, setOpen] = useState(false);
 
   return (
     <>
       <Button
         type="button"
-        variant={variant}
-        size={size}
         icon={KeyRound}
         onClick={() => setOpen(true)}
       >
-        {label}
+        Mark Attendance
       </Button>
 
       <Modal

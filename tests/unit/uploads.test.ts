@@ -1,14 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import ExcelJS from "exceljs";
+import * as XLSX from "xlsx";
 import { checkPostAttachment, checkQuizImportUpload } from "@/lib/uploads";
 
 async function realXlsxFile(name = "questions.xlsx"): Promise<File> {
-  const workbook = new ExcelJS.Workbook();
-  const sheet = workbook.addWorksheet("Sheet1");
-  sheet.addRow(["Q?", ""]);
-  sheet.addRow(["Ans", "A"]);
-  const buffer = await workbook.xlsx.writeBuffer();
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([["Q?", ""], ["Ans", "A"]]), "Sheet1");
+  const buffer = XLSX.write(workbook, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
   return new File([buffer], name, { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
 }
 

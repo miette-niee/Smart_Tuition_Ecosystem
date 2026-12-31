@@ -15,7 +15,7 @@ Update this file as items land. Every item names how it is verified, because
 | Working app | `main` — old schema, still compiles |
 | Work branch | **entire project compiles clean — 0 TypeScript errors**, across `src/`, `scripts/`, `prisma/seed.ts`, `prisma/demo-coverage.ts`, and every test file. Migration is code-complete. |
 | Target database | `tcm-db` — 93 tables, redesigned structure, **empty** |
-| Target schema | `prisma/schema.redesign.prisma` — valid, committed |
+| Target schema | `prisma/schema.prisma` — the redesign, now live. The legacy and redesign copies, their generator and the one-off `backfill-*` scripts named below have been deleted; they remain in git history |
 | Known gap | **Phases 3.1 through 3.13 are all done — 0 TypeScript errors anywhere in the project, and live verification (including a real MFA-enrolled browser session per role) found and fixed one real seed-order bug and surfaced no application bugs.** Remaining work before shipping is Phase 4/5 (AWS production readiness, ship). **Three real (non-type-error) gaps carried forward from the redesign itself, all need a decision before shipping:** (1) `Enrolment` lost `@@unique([studentId, courseOfferingId])` — two simultaneously-ACTIVE rows for the same student+class are now possible at the DB level (3.8). (2) `Invoice` lost `@@unique([studentId, periodId])` — concurrent auto-bill cron runs could double-bill a student for the same period; the only guard left is a read-then-write app-level check, not atomic (3.9, `src/services/billing/create.ts`'s `isDuplicateInvoice`). (3) `TransportReservation` lost `@@unique([studentId, routeId])` — same class of gap, mitigated the same way (find-then-act instead of upsert-by-key) in `src/services/actions/transport.ts` (3.10). |
 
 ---

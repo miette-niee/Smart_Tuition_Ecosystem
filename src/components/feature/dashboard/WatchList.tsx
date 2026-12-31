@@ -3,7 +3,7 @@ import { ChevronRight, User } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 
-export interface WatchItem {
+interface WatchItem {
   id: string;
   name: string;
   href: string;

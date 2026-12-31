@@ -11,12 +11,12 @@ import {
 } from "@/services/actions/transport";
 import { formatDate, humanise } from "@/lib/format";
 
-export interface RouteOption {
+interface RouteOption {
   value: string;
   label: string;
 }
 
-export interface MyRouteRequest {
+interface MyRouteRequest {
   id: string;
   status: string;
   reason: string;

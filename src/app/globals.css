@@ -1,15 +1,6 @@
 @import "tailwindcss";
 
-/*
- * Design tokens — Section 4 of the build spec.
- * Every colour, radius and font size in the app comes from here.
- * Do not write raw hex values in components.
- *
- * Note: Tailwind v4 is CSS-first, so tokens live in this @theme block rather
- * than in tailwind.config.ts (which v4 no longer requires).
- */
 @theme {
-  /* 4.1 Base palette */
   --color-bg: #ffffff;
   --color-page: #ffffff;
   --color-surface: #fafafa;
@@ -17,15 +8,14 @@
   --color-header: #f4f4f5;
   --color-raised: #ffffff;
   --color-control: #ffffff;
-  --color-control-hover: #fafafa;
   --color-subcard: #fafafa;
   --color-subcard-hover: #f4f4f5;
   --tint-strength: 10%;
   --tint-hover-strength: 15%;
   --color-border: #e4e4e7;
-  --color-primary: #18181b; /* headings, body */
-  --color-secondary: #71717a; /* labels, captions, muted text */
-  --color-action: #18181b; /* primary buttons — near-black, never a bright accent */
+  --color-primary: #18181b;
+  --color-secondary: #71717a;
+  --color-action: #18181b;
   --color-action-text: #ffffff;
   --color-action-hover: #27272a;
   --color-on-fill: #ffffff;
@@ -36,36 +26,25 @@
     1px 1px 2px var(--pop-shade),
     3px 3px 6px var(--pop-shade);
 
-  /* Status colours — semantic state badges ONLY (attendance, payment, MC). Never decorative. */
   --color-success: #16a34a;
   --color-success-fill: #16a34a;
   --color-error-fill: #dc2626;
   --color-warning: #d97706;
   --color-error: #dc2626;
-  /* Between warning and error — a status that's concerning but not yet the
-   * severity error implies (e.g. unpaid vs. overdue on the revenue chart). */
   --color-caution: #ea580c;
 
-  /* Tinted status backgrounds, derived from the status hues above. */
   --color-success-surface: #f0fdf4;
   --color-bubble-own: #dcfce7;
   --color-warning-surface: #fffbeb;
   --color-error-surface: #fef2f2;
   --color-caution-surface: #fff7ed;
 
-  /* 4.2 Typography — single family, no display/serif pairing */
   --font-sans: var(--font-inter), system-ui, sans-serif;
 
-  /* 4.3 Corner radius: 8px on cards/inputs/buttons, 6px on badges */
   --radius-md: 6px;
   --radius-lg: 8px;
 
   --color-tint-blue: #3b82f6;
-  --color-tint-amber: #f59e0b;
-  --color-tint-violet: #8b5cf6;
-  --color-tint-sky: #0ea5e9;
-  --color-tint-fuchsia: #d946ef;
-  --color-tint-indigo: #6366f1;
   --color-class-surface: color-mix(in srgb, var(--color-tint-blue) 18%, var(--color-bg));
 
   --animate-drawer-in-right: drawer-in-right 220ms cubic-bezier(0.32, 0.72, 0, 1);
@@ -126,7 +105,6 @@
   --color-header: #33332f;
   --color-raised: #3a3a37;
   --color-control: #34342f;
-  --color-control-hover: #41413c;
   --color-subcard: #2f2f2c;
   --color-subcard-hover: #3a3a37;
   --tint-strength: 20%;
@@ -170,7 +148,6 @@
     --color-header: #33332f;
     --color-raised: #3a3a37;
     --color-control: #34342f;
-    --color-control-hover: #41413c;
     --color-subcard: #2f2f2c;
     --color-subcard-hover: #3a3a37;
     --tint-strength: 20%;
@@ -310,10 +287,6 @@
 }
 
 @layer base {
-  /*
-   * 4.3 Elevation: a 1px border is the default separator, not a shadow.
-   * Tailwind v4 defaults `border` to currentColor, so anchor it to the token.
-   */
   *,
   ::after,
   ::before {
@@ -368,32 +341,15 @@
   h4,
   h5,
   h6 {
-    font-weight: 600; /* 4.2 — 600 is reserved for headings */
+    font-weight: 600;
     line-height: 1.4;
   }
 
-  /*
-   * No focus ring anywhere, on any element, by request — overrides the
-   * per-component `focus:ring-*`/`focus:outline-*` Tailwind utilities too
-   * (a couple of composers and OtpInput set their own; those are stripped
-   * at the call site since Tailwind's box-shadow-based `ring` isn't an
-   * `outline` this rule can reach).
-   */
   *:focus,
   *:focus-visible {
     outline: none;
   }
 
-  /*
-   * Chrome/Edge/Safari fill a recognized field (email, saved password) with
-   * a pale blue/yellow background and force black text via an internal
-   * user-agent style `-webkit-autofill` alone can't be turned off — only
-   * overridden. A huge inset box-shadow the same colour as the field paints
-   * over the browser's fill colour without touching the value underneath,
-   * and the absurdly long transition delay stops the fill colour from
-   * flashing back in for a moment on every keystroke (a known long-standing
-   * WebKit quirk with this exact technique).
-   */
   input:-webkit-autofill,
   input:-webkit-autofill:hover,
   input:-webkit-autofill:focus,
@@ -405,36 +361,17 @@
     transition: background-color 999999s ease-in-out 0s;
   }
 
-  /*
-   * The browser's own accent colour (blue on Chromium) is the one spot of
-   * bright colour a checkbox/radio would otherwise carry into an app that's
-   * deliberately monochrome everywhere else (Button's own comment: "near-
-   * black, never a bright accent"). Same token every primary button uses.
-   */
   input[type="checkbox"],
   input[type="radio"] {
     accent-color: var(--color-action);
   }
 
-  /*
-   * A native `<select>` renders its own OS/browser chrome by default —
-   * on some platforms that includes a focus treatment `outline` can't
-   * override at all, which is where a stray black border was coming from.
-   * Stripping the native appearance leaves only the border and outline this
-   * file defines.
-   */
   select {
     appearance: none;
     -webkit-appearance: none;
     -moz-appearance: none;
   }
 
-  /*
-   * Tailwind v4's preflight resets buttons to `cursor: default`, which leaves
-   * every button in the app feeling inert on hover. Setting it once here also
-   * covers anything added later. A bare element selector is weaker than a
-   * utility class, so `cursor-default` on the modal backdrop still wins.
-   */
   button:not(:disabled),
   summary,
   [role="button"]:not([aria-disabled="true"]),
@@ -446,12 +383,6 @@
 }
 
 @layer base {
-  /*
-   * Number inputs ship a browser spinner — a stacked pair of arrows that lands
-   * on top of the value and, in the pagination control, overlaps the "of N"
-   * beside it. Every number field in the app is typed or driven by its own
-   * buttons, so the spinner is chrome nobody uses.
-   */
   input[type="number"] {
     appearance: textfield;
     -moz-appearance: textfield;
@@ -470,38 +401,16 @@
     margin: 0;
   }
 
-  /* Figures line up in a column when every digit is the same width. */
-  .tabular-nums {
-    font-variant-numeric: tabular-nums;
-  }
-
-  /*
-   * Hide scrollbar chrome everywhere, on every engine. Hiding just the
-   * arrow-button nubs (the previous approach) only ever worked in Chromium
-   * via ::-webkit-scrollbar-button, and even there some Windows browsers
-   * kept drawing them regardless. Scrolling itself is untouched — wheel,
-   * touch, drag and keyboard scrolling all still work identically, there is
-   * simply no visible track or thumb.
-   */
   * {
-    scrollbar-width: none; /* Firefox */
-    -ms-overflow-style: none; /* legacy Edge */
+    scrollbar-width: none;
+    -ms-overflow-style: none;
   }
   ::-webkit-scrollbar {
-    display: none; /* Chromium, Safari */
+    display: none;
     width: 0;
     height: 0;
   }
 
-  /*
-   * Jumping to a message from the Pinned list (MessagesPanel) flashes its
-   * bubble once so the reader's eye lands on the right one — a single fade
-   * from the border-grey token back to whatever the bubble's own background
-   * already was, not a literal on/off blink. The animation only owns
-   * background-color while it's running; once it ends the element falls
-   * straight back to its normal Tailwind bg-* class, so this is safe to
-   * apply to any bubble regardless of its own tint.
-   */
   @keyframes message-jump-flash {
     0% {
       background-color: var(--color-border);
@@ -514,13 +423,6 @@
     animation: message-jump-flash 1s ease-out;
   }
 
-  /*
-   * MaintenanceBanner's scrolling text — the track holds two back-to-back
-   * copies of the message, and sliding exactly 50% (one copy's width) loops
-   * seamlessly into the second copy taking the first's place, so there is no
-   * jump-cut at the wrap point. Duration is set per-instance via the
-   * --marquee-duration custom property so message length controls speed.
-   */
   @keyframes marquee {
     from {
       transform: translateX(0);
@@ -573,12 +475,6 @@
     animation: sign-quiz-pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
   }
 
-  /*
-   * Modal's mobile bottom-sheet presentation slides up from off-screen
-   * instead of just appearing, matching a native sheet's entrance. Desktop
-   * drops this animation entirely (Modal switches back to a centered
-   * dialog there, where an instant appearance reads better).
-   */
   @keyframes sheet-in {
     from {
       transform: translateY(100%);
@@ -591,11 +487,6 @@
     animation: sheet-in 220ms cubic-bezier(0.32, 0.72, 0, 1);
   }
 
-
-  /*
-   * The mobile nav drawer slides in from the left edge, matching a native
-   * drawer's entrance instead of just appearing.
-   */
   @keyframes drawer-in {
     from {
       transform: translateX(-100%);
@@ -710,19 +601,6 @@
   }
 }
 
-/*
- * Deliberately outside any @layer: Tailwind v4's cascade layer order puts
- * `utilities` after `base`, so a same-or-lower-specificity rule inside
- * `@layer base` (`input:focus`) still loses to a plain utility class like
- * `border-border` from inside `@layer utilities` — cascade layers ignore
- * specificity entirely when comparing across layers. Unlayered CSS beats
- * every layer regardless, which is what actually gets this to override the
- * `border-border` utility every field is built with.
- *
- * In place of the focus ring removed above: a focused field's own border
- * goes the same dark grey the old outline used, on every input/select/
- * textarea, every role, every page.
- */
 input:focus,
 select:focus,
 textarea:focus {

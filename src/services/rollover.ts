@@ -29,7 +29,7 @@ export async function getRolloverStatus(now = new Date()): Promise<RolloverStatu
   return { due: lastRolledOver === null || lastRolledOver < year, year, lastRolledOver, canRunToday };
 }
 
-export interface RolloverResult {
+interface RolloverResult {
   ran: boolean;
   year: number;
   studentsBumped: number;

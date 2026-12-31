@@ -78,27 +78,5 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Dependency audit (high/critical, xlsx accepted-risk excluded)
-        # xlsx's advisories are both in its *parsing* path; this app only
-        # ever writes workbooks (see the comment at the one place it's
-        # imported), so that path is never reached — documented, accepted
-        # risk rather than a real finding. Everything else still fails CI.
-        run: |
-          node -e '
-            const { execSync } = require("child_process");
-            let json;
-            try {
-              json = JSON.parse(execSync("npm audit --omit=dev --json", { maxBuffer: 10 * 1024 * 1024 }).toString());
-            } catch (e) {
-              json = JSON.parse(e.stdout.toString());
-            }
-            const vulns = Object.values(json.vulnerabilities || {});
-            const unexpected = vulns.filter(
-              (v) => (v.severity === "high" || v.severity === "critical") && v.name !== "xlsx",
-            );
-            if (unexpected.length > 0) {
-              console.error("Unexpected high/critical vulnerabilities:", unexpected.map((v) => v.name));
-              process.exit(1);
-            }
-            console.log("No unexpected high/critical vulnerabilities.");
-          '
+      - name: Dependency audit
+        run: npm audit --audit-level=high

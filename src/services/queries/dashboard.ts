@@ -28,18 +28,18 @@ import {
   type Tally,
 } from "@/lib/insights";
 
-export const INSIGHT_WINDOW_DAYS = 30;
-export const SCORE_WINDOW_DAYS = 90;
-export const ATTENDANCE_TREND_WEEKS = 8;
-export const REVENUE_MONTHS = 6;
-export const WATCH_LIST_SIZE = 5;
-export const TUTOR_TREND_WEEKS = 6;
-export const SIGNUP_MONTHS = 6;
-export const ATTENDANCE_MONTHS = 4;
-export const HOMEWORK_TREND_MONTHS = 3;
-export const SCORE_TIMELINE_SIZE = 8;
-export const PICKUP_TREND_WEEKS = 8;
-export const RANKED_LIST_SIZE = 8;
+const INSIGHT_WINDOW_DAYS = 30;
+const SCORE_WINDOW_DAYS = 90;
+const ATTENDANCE_TREND_WEEKS = 8;
+const REVENUE_MONTHS = 6;
+const WATCH_LIST_SIZE = 5;
+const TUTOR_TREND_WEEKS = 6;
+const SIGNUP_MONTHS = 6;
+const ATTENDANCE_MONTHS = 4;
+const HOMEWORK_TREND_MONTHS = 3;
+const SCORE_TIMELINE_SIZE = 8;
+const PICKUP_TREND_WEEKS = 8;
+const RANKED_LIST_SIZE = 8;
 const WATCH_ATTENDANCE_BELOW = 75;
 const WATCH_SCORE_BELOW = 50;
 const MIN_MARKED_SESSIONS = 3;
@@ -720,6 +720,4 @@ export async function getDriverInsights(driverId: string) {
     ],
   };
 }
-
-export type DriverInsights = Awaited<ReturnType<typeof getDriverInsights>>;
 

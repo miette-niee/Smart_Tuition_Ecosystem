@@ -196,7 +196,7 @@ Offboarding one centre's files is then a single scoped delete:
 aws s3 rm "s3://tuition-uploads/branches/$BRANCH_ID/" --recursive
 ```
 
-No access keys anywhere. `lib/storage/index.ts` constructs `S3Client` with no
+No access keys anywhere. `src/lib/storage/index.ts` constructs `S3Client` with no
 credentials, so the SDK picks up the task role automatically — that is the
 whole reason the role exists.
 
@@ -226,7 +226,7 @@ caching of `/_next/static/*` (immutable, content-hashed — safe to cache
 forever).
 
 > **If you add CloudFront, change `clientIp()` with it.**
-> `lib/auth/rateLimit.ts` reads the *rightmost* `x-forwarded-for` entry,
+> `src/middleware/auth/rateLimit.ts` reads the *rightmost* `x-forwarded-for` entry,
 > because with the ALB alone that is the one hop written by our own
 > infrastructure rather than by the caller. Adding CloudFront adds a hop:
 > the rightmost entry becomes a CloudFront edge address, and every visitor

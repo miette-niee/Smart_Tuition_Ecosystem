@@ -8,31 +8,14 @@ export const tabClasses = (active: boolean) =>
       : "border-transparent text-secondary hover:text-primary",
   );
 
-export type TabCountTone = "neutral" | "warning" | "success" | "error";
-
-const COUNT_TONES: Record<TabCountTone, string> = {
-  neutral: "border-border text-secondary",
-  warning: "border-warning/40 bg-warning-surface text-warning",
-  success: "border-success/40 bg-success-surface text-success",
-  error: "border-error/40 bg-error-surface text-error",
-};
-
 export function TabCount({
   value,
-  tone = "neutral",
-  active = false,
 }: {
   value: number;
-  tone?: TabCountTone;
   active?: boolean;
 }) {
   return (
-    <span
-      className={cn(
-        "inline-flex min-w-6 items-center justify-center rounded-full border px-2 py-0.5 text-xs font-semibold tabular-nums",
-        active ? COUNT_TONES[tone] : "border-border text-secondary",
-      )}
-    >
+    <span className="inline-flex min-w-6 items-center justify-center rounded-full border border-border px-2 py-0.5 text-xs font-semibold text-secondary tabular-nums">
       {value.toLocaleString("en-GB")}
     </span>
   );

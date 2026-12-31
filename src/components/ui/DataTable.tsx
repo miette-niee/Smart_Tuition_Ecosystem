@@ -33,7 +33,7 @@ export interface DataColumn<T> {
   hint?: string;
 }
 
-export interface DataFilter {
+interface DataFilter {
   key: string;
   label: string;
   allLabel?: string;
@@ -123,7 +123,6 @@ export function DataTable<T>({
   filters = [],
   toolbarLeading,
   searchPlaceholder = "Search…",
-  empty,
   caption,
   hideSearch = false,
   rowHref,
@@ -136,7 +135,6 @@ export function DataTable<T>({
   filters?: DataFilter[];
   toolbarLeading?: React.ReactNode;
   searchPlaceholder?: string;
-  empty?: React.ReactNode;
   caption?: string;
   hideSearch?: boolean;
   rowHref?: (row: T) => string;
@@ -334,7 +332,6 @@ export function DataTable<T>({
       </div>
 
       {rows.length === 0 ? (
-        (empty ?? (
           <EmptyState
             title={
               hasQuery ? "Nothing Matches Those Filters" : "No Records Yet"
@@ -362,7 +359,6 @@ export function DataTable<T>({
               ) : undefined
             }
           />
-        ))
       ) : (
         <>
           <div

@@ -37,7 +37,7 @@ async function readBranchSecret(slug) {
   }
 }
 
-export function databaseLabel(url) {
+function databaseLabel(url) {
   const parsed = new URL(url);
   return `${parsed.hostname}:${parsed.port || "5432"}${parsed.pathname}`;
 }

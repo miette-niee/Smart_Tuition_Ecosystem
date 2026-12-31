@@ -11,7 +11,7 @@ import {
 import { Modal } from "@/components/ui/Modal";
 import { formatDate } from "@/lib/format";
 
-export interface MaterialGridItem {
+interface MaterialGridItem {
   id: string;
   title: string;
   fileUrl: string;

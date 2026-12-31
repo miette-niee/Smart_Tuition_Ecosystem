@@ -2,22 +2,19 @@
 
 import { useId, useState } from "react";
 import { Info } from "lucide-react";
-import { cn } from "@/lib/cn";
 
 export function InfoHint({
   text,
   label,
-  className,
 }: {
   text: string;
   label: string;
-  className?: string;
 }) {
   const [open, setOpen] = useState(false);
   const id = useId();
 
   return (
-    <span className={cn("relative inline-flex", className)}>
+    <span className="relative inline-flex">
       <button
         type="button"
         aria-label={label}

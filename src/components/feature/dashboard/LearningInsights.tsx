@@ -21,13 +21,13 @@ import type { StudentInsights } from "@/services/queries/dashboard";
 import { InsightSection } from "@/components/feature/dashboard/InsightSection";
 import { formatDateShort, monthNameLabel } from "@/lib/format";
 
-export interface LearningInsightLinks {
+interface LearningInsightLinks {
   attendance: string;
   results: string;
   programmes?: string;
 }
 
-export type LearningSection = "attendance" | "results" | "homework" | "programmes";
+type LearningSection = "attendance" | "results" | "homework" | "programmes";
 
 const SECTION_KEY_SUFFIX: Record<LearningSection, string> = {
   attendance: "attendanceBySubject",

@@ -9,6 +9,7 @@ WORKDIR /app
 RUN apk add --no-cache libc6-compat
 COPY package.json package-lock.json ./
 COPY prisma ./prisma
+COPY prisma-control-plane ./prisma-control-plane
 # `npm ci` runs the postinstall (`prisma generate`), so the client is built
 # against the same schema the app is about to be compiled from.
 RUN npm ci
@@ -47,7 +48,9 @@ COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 # change (`npx prisma migrate deploy`) as a one-off task before the new
 # revision starts serving.
 COPY --from=builder --chown=nextjs:nodejs /app/prisma ./prisma
+COPY --from=builder --chown=nextjs:nodejs /app/prisma-control-plane ./prisma-control-plane
 COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
+COPY --from=builder /app/node_modules/.prisma-control-plane ./node_modules/.prisma-control-plane
 COPY --from=builder /app/node_modules/@prisma ./node_modules/@prisma
 
 USER nextjs

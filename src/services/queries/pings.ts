@@ -169,7 +169,7 @@ export interface ResolvedPing {
   status: "PENDING" | "APPROVED" | "REJECTED";
 }
 
-export async function resolvePing(type: PingableKind, id: string): Promise<ResolvedPing | null> {
+async function resolvePing(type: PingableKind, id: string): Promise<ResolvedPing | null> {
   switch (type) {
     case ApprovalKind.LEAVE: {
       const detail = await prisma.leaveRequestDetail.findUnique({

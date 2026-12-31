@@ -18,7 +18,7 @@ import { activeMutesForDisplay } from "@/services/moderation/mutes";
 import {
   DAY_NAMES,
   formatAddress,
-  formatDateNumeric,
+  formatDate,
   formatDateTime,
   formatMoney,
   formatTimeRange,
@@ -237,7 +237,7 @@ export default async function StudentDetailPage({
       render: (row) => (
         <span className="inline-flex items-center gap-1 whitespace-nowrap">
           <Calendar className="h-3.5 w-3.5 shrink-0" aria-hidden />
-          {formatDateNumeric(row.date)}
+          {formatDate(row.date)}
         </span>
       ),
     },
@@ -270,7 +270,7 @@ export default async function StudentDetailPage({
       render: (row) => (
         <span className="inline-flex items-center gap-1 whitespace-nowrap">
           <Calendar className="h-3.5 w-3.5 shrink-0" aria-hidden />
-          {formatDateNumeric(row.date)}
+          {formatDate(row.date)}
         </span>
       ),
     },
@@ -298,7 +298,7 @@ export default async function StudentDetailPage({
       render: (row) => (
         <span className="inline-flex items-center gap-1 whitespace-nowrap">
           <Calendar className="h-3.5 w-3.5 shrink-0" aria-hidden />
-          {formatDateNumeric(row.dueDate)}
+          {formatDate(row.dueDate)}
         </span>
       ),
     },
@@ -339,7 +339,7 @@ export default async function StudentDetailPage({
       render: (row) => (
         <span className="inline-flex items-center gap-1 whitespace-nowrap">
           <Calendar className="h-3.5 w-3.5 shrink-0" aria-hidden />
-          {formatDateNumeric(row.dueDate)}
+          {formatDate(row.dueDate)}
         </span>
       ),
     },

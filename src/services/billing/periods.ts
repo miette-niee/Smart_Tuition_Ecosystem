@@ -1,7 +1,5 @@
-const MONTHS = [
-  "January", "February", "March", "April", "May", "June",
-  "July", "August", "September", "October", "November", "December",
-];
+import { MONTHS } from "@/lib/format";
+import { monthCode } from "@/lib/insights";
 
 export function billingMonthOptions(now: Date = new Date()) {
   const year = now.getUTCFullYear();
@@ -11,24 +9,20 @@ export function billingMonthOptions(now: Date = new Date()) {
   }));
 }
 
-function periodOf(date: Date): string {
-  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
-}
-
 export function creatableBillingPeriods(now: Date = new Date()) {
   return [2, 1, 0].map((monthsAgo) => {
     const date = new Date(
       Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - monthsAgo, 1),
     );
     return {
-      value: periodOf(date),
+      value: monthCode(date),
       label: MONTHS[date.getUTCMonth()],
     };
   });
 }
 
 export function nextBillingPeriod(now: Date = new Date()): string {
-  return periodOf(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)));
+  return monthCode(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)));
 }
 
 export function isSameUtcDay(a: Date, b: Date): boolean {

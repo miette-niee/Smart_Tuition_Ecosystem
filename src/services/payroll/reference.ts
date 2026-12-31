@@ -4,7 +4,7 @@ import { prisma } from "@/models/db/prisma";
 const SEQUENCE_WIDTH = 4;
 const MAX_ATTEMPTS = 10;
 
-export type PayslipReferenceIssuer = () => string;
+type PayslipReferenceIssuer = () => string;
 
 function prefixFor(period: string): string {
   return `PS-${period}`;

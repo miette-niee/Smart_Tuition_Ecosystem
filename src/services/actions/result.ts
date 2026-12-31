@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { AuthorizationError } from "@/middleware/auth/guards";
 import { logError } from "@/services/errorLog";
 
@@ -26,6 +27,14 @@ export function firstErrors(
   );
 }
 
+function isDuplicateEnrolment(error: unknown): boolean {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === "P2002" &&
+    error.meta?.modelName === "Enrolment"
+  );
+}
+
 export async function guarded(
   run: () => Promise<ActionResult>,
 ): Promise<ActionResult> {
@@ -34,6 +43,9 @@ export async function guarded(
   } catch (error) {
     if (error instanceof AuthorizationError) {
       return fail(error.message);
+    }
+    if (isDuplicateEnrolment(error)) {
+      return fail("Already enrolled in that class. Refresh the page to see it.");
     }
     if (
       error &&

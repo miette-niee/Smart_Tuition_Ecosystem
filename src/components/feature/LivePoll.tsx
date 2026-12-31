@@ -3,15 +3,17 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 
-export function LivePoll({ intervalMs = 8000 }: { intervalMs?: number }) {
+const INTERVAL_MS = 8000;
+
+export function LivePoll() {
   const router = useRouter();
 
   useEffect(() => {
     const id = setInterval(() => {
       if (document.visibilityState === "visible") router.refresh();
-    }, intervalMs);
+    }, INTERVAL_MS);
     return () => clearInterval(id);
-  }, [intervalMs, router]);
+  }, [router]);
 
   return null;
 }

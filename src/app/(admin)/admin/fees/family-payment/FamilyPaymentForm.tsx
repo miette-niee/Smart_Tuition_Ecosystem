@@ -9,7 +9,7 @@ import { Select } from "@/components/ui/Select";
 import { Input, Textarea } from "@/components/ui/Input";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { recordFamilyPayment } from "@/services/actions/billing";
-import { formatDateNumeric, formatMoney, monthLabel } from "@/lib/format";
+import { formatDate, formatMoney, monthLabel } from "@/lib/format";
 import { useActionResult } from "@/lib/useActionResult";
 import { FilterBar } from "@/components/ui/FilterBar";
 
@@ -19,13 +19,11 @@ interface FamilyInvoice {
   period: string;
   total: number;
   dueDate: Date;
-  status: string;
 }
 
 interface Family {
   parentId: string;
   parentName: string;
-  parentEmail: string;
   children: { studentId: string; name: string; invoices: FamilyInvoice[] }[];
 }
 
@@ -195,7 +193,7 @@ export function FamilyPaymentForm({
                                 {monthLabel(invoice.period)}
                               </span>
                               <span className="block text-xs text-secondary">
-                                {invoice.invoiceNumber} · due {formatDateNumeric(invoice.dueDate)}
+                                {invoice.invoiceNumber} · due {formatDate(invoice.dueDate)}
                               </span>
                             </span>
                           </span>
@@ -232,7 +230,7 @@ export function FamilyPaymentForm({
         </CardBody>
         <div className="flex justify-end gap-2 px-4 pb-4">
           <Button type="submit" loading={pending} disabled={!canSubmit}>
-            Record Payment for {chosenInvoices.length || 0} Invoices
+            Record Payment for {chosenInvoices.length} Invoices
           </Button>
         </div>
       </form>

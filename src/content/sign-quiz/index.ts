@@ -19,7 +19,7 @@ import {
   WEIGHING_AND_ROAD_NAME_SIGNS,
 } from "./places-and-markings";
 
-export type { SignQuizEntry } from "./types";
+;
 
 export const SIGN_QUIZ_ENTRIES: SignQuizEntries = {
   ...SHAPE_AND_COLOUR,

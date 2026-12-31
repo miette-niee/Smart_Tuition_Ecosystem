@@ -5,14 +5,8 @@ import { Field } from "@/components/ui/Field";
 import { cn } from "@/lib/cn";
 import { CLAIM_CATEGORY_OPTIONS } from "@/services/claims";
 
-export function ClaimCategoryPicker({
-  defaultValue,
-  error,
-}: {
-  defaultValue?: string[];
-  error?: string;
-}) {
-  const [selected, setSelected] = useState<string[]>(defaultValue ?? []);
+export function ClaimCategoryPicker({ error }: { error?: string }) {
+  const [selected, setSelected] = useState<string[]>([]);
 
   function toggle(value: string) {
     setSelected((current) =>

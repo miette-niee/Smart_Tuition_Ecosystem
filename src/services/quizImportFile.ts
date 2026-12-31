@@ -1,20 +1,24 @@
-import { Readable } from "stream";
-import ExcelJS from "exceljs";
+import * as XLSX from "xlsx";
+
+function parseWorkbook(buffer: ArrayBuffer, filename: string): XLSX.WorkBook {
+  if (filename.toLowerCase().endsWith(".csv")) {
+    return XLSX.read(new TextDecoder().decode(buffer), { type: "string", raw: true });
+  }
+  return XLSX.read(buffer, { type: "array" });
+}
 
 export async function readSpreadsheetRows(buffer: ArrayBuffer, filename: string): Promise<string[][]> {
-  const workbook = new ExcelJS.Workbook();
-  const isCsv = filename.toLowerCase().endsWith(".csv");
+  const workbook = parseWorkbook(buffer, filename);
+  const sheet = workbook.Sheets[workbook.SheetNames[0]];
+  const range = sheet?.["!ref"] ? XLSX.utils.decode_range(sheet["!ref"]) : null;
+  if (!range) return [];
 
-  const nodeBuffer = Buffer.from(buffer);
-  const worksheet = isCsv
-    ? await workbook.csv.read(Readable.from(nodeBuffer))
-    : // eslint-disable-next-line @typescript-eslint/no-explicit-any -- exceljs's Buffer type shape, not a real type-safety gap; see comment above.
-      (await workbook.xlsx.load(nodeBuffer as any)).worksheets[0];
-  if (!worksheet) return [];
-
-  const rows: string[][] = [];
-  worksheet.eachRow({ includeEmpty: true }, (row) => {
-    rows[row.number - 1] = [row.getCell(1).text.trim(), row.getCell(2).text.trim()];
+  const rows = XLSX.utils.sheet_to_json<string[]>(sheet, {
+    header: 1,
+    raw: false,
+    defval: "",
+    blankrows: true,
+    range: { s: { r: 0, c: 0 }, e: { r: range.e.r, c: 1 } },
   });
-  return rows;
+  return rows.map(([first = "", second = ""]) => [first.trim(), second.trim()]);
 }

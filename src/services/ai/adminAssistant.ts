@@ -353,7 +353,7 @@ export interface AiAttachment {
   data: string;
 }
 
-export interface AskAdminAssistantResult {
+interface AskAdminAssistantResult {
   reply: string;
   queriesRun: string[];
   conversationId: string;

@@ -68,7 +68,7 @@ export function daysUntil(date: Date, today: Date): number {
   return Math.round((date.getTime() - today.getTime()) / 86_400_000);
 }
 
-export type ExpiryTone = "success" | "warning" | "error";
+type ExpiryTone = "success" | "warning" | "error";
 
 export function expiryTone(daysLeft: number | null): ExpiryTone {
   if (daysLeft === null) return "warning";
@@ -112,7 +112,7 @@ export function runStatus(logs: { type: Exclude<RunStatus, "PENDING">; timestamp
   return logs.reduce((latest, log) => (log.timestamp > latest.timestamp ? log : latest)).type;
 }
 
-export interface Total {
+interface Total {
   label: string;
   value: number;
 }
@@ -127,7 +127,7 @@ export function topTotals<T>(rows: T[], labelOf: (row: T) => string, valueOf: (r
     .slice(0, limit);
 }
 
-export const WEEKDAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+const WEEKDAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 
 export function weekdayRates<T>(rows: T[], dateOf: (row: T) => Date, isHit: (row: T) => boolean) {
   const tallies = tallyBy(rows, (row) => String(dateOf(row).getUTCDay()), isHit);
@@ -137,7 +137,7 @@ export function weekdayRates<T>(rows: T[], dateOf: (row: T) => Date, isHit: (row
   });
 }
 
-export const SCORE_BANDS = [
+const SCORE_BANDS = [
   { label: "<50", min: 0 },
   { label: "50–64", min: 50 },
   { label: "65–74", min: 65 },
@@ -161,7 +161,7 @@ export interface Momentum {
   previous: number;
 }
 
-export interface Move {
+interface Move {
   at: Date | null;
   by: number;
 }
@@ -181,7 +181,7 @@ export function weeklyMomentum(moves: Move[], weekStart: Date): Momentum {
   return momentumOf(moves, weekStart, addDays(weekStart, -7));
 }
 
-export interface RequestTimeline {
+interface RequestTimeline {
   status: RequestStatus;
   createdAt: Date;
   reviewedAt: Date | null;
@@ -230,7 +230,7 @@ export function monthlyAttendanceRates(
   }));
 }
 
-export interface InvoiceTimeline {
+interface InvoiceTimeline {
   total: number;
   issuedOn: Date;
   dueDate: Date;

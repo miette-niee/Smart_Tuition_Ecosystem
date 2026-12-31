@@ -6,77 +6,54 @@ is, how it's built, every route and data model, every convention and gotcha
 already discovered, and what's left to do — without reading the codebase
 first or having access to prior chat history.
 
-Verified against the actual codebase at the time of writing (not aspirational):
-build clean, **301 Vitest tests passing across 27 files**, production build
-succeeds, `check:live` (smoke + a11y + RBAC + responsive) all green.
+> **Read this first.** Sections 1, 2 and 10 are kept current. Sections 3–9 and 11
+> were written before the database redesign, the per-branch databases and the move
+> to `src/`, so model names, route lists and counts there are historical. For the
+> current schema see `docs/DATA_MODEL.md`; for setup, `README.md`; for deployment,
+> `docs/DEPLOYMENT.md`.
 
 ---
 
 ## 1. What this is
 
-A single Next.js 16 (App Router) app running one tuition center end-to-end,
-for five roles: **Admin, Tutor, Student, Parent, Driver**. One tenant, no
-`branchId` in the schema — this is not a multi-tenant SaaS product.
+A single Next.js 16 (App Router) app running a tuition center end-to-end, for
+six roles: **System Admin, Admin, Tutor, Student, Parent, Driver**. It is
+multi-tenant by database: each branch has its own, and a shared control plane
+maps hostnames to branches. The application schema has no `branchId`.
 
 Built against a spec document (`tuition-management-system-spec.md`, referenced
 throughout the code as "Section X.Y" but not present in this checkout — code
 comments are the authoritative record of what each rule means).
 
-### Scale (current)
+### Scale
 | Metric | Count |
 |---|---|
-| Prisma models | 45 |
-| Prisma enums | 13 |
-| Migrations | 8 |
-| Page routes (`page.tsx`) | 63 |
-| Server action modules (`lib/actions/*.ts`) | 16 |
-| Read-query modules (`lib/queries/*.ts`) | 16 |
-| UI primitive components (`components/ui/*.tsx`) | 18 |
-| Feature components (`components/feature/*.tsx`) | 15 |
-| Test files / total tests | 27 / 301 |
-| Verification scripts (`scripts/`) | 12 |
+| Prisma models / enums | 116 / 37 |
+| Migrations (branch) | 15 |
+| Page routes (`page.tsx`) | 164 |
 
 ### Tech stack
-- **Next.js 16.2.12** (App Router, Turbopack, Server Actions, `proxy.ts` — the
+- **Next.js 16.4** (App Router, Turbopack, Server Actions, `src/proxy.ts` — the
   Next 16 replacement for `middleware.ts`)
 - **React 19.2.4**
 - **Prisma 6.19.3** ORM over **PostgreSQL** (pinned to v6 deliberately — v7
   needs `prisma.config.ts` + a driver adapter; v6 is the stable path)
-- **NextAuth v5 (beta)**, credentials provider only — no OAuth
-- **Tailwind CSS v4** — CSS-first, tokens live in `app/globals.css` under
+- **NextAuth v5 (beta)** — credentials, plus optional Google and Microsoft
+  sign-in; tutors and admins need an authenticator app in production
+- **Tailwind CSS v4** — CSS-first, tokens live in `src/app/globals.css` under
   `@theme`, there is **no `tailwind.config.ts`**
 - **Zod** for all server-side validation
 - **Vitest 4** for the test suite; **Playwright** (`chromium`) powers the
   verification scripts — see §8. **Not** used as a `*.spec.ts` E2E suite (see
   §10 gaps).
-- **bcryptjs** for password hashing, **date-fns** for date math
+- **bcryptjs** for password hashing
 
 ---
 
 ## 2. Setup — getting it running
 
-1. **Database URL.** Open `.env`, replace `CHANGEME` with your local Postgres
-   password:
-   ```
-   DATABASE_URL="postgresql://postgres:YOUR_PASSWORD@localhost:5433/tuition_system?schema=public"
-   ```
-   `.env` is gitignored; `.env.example` is the template. `AUTH_SECRET` is
-   already generated in `.env` — rotating it invalidates every session cookie
-   (useful if old sessions ever reference stale ids).
-
-2. **Schema + seed.**
-   ```bash
-   npx prisma migrate reset --force --skip-seed && npx prisma migrate dev --name init
-   ```
-   (The reset is only needed the first time, or after a schema rewrite.
-   `npm run db:seed` reseeds without touching the schema.)
-
-3. **Run it.**
-   ```bash
-   npm run dev -- -p 3100
-   ```
-   A `.claude/launch.json` config named `"tuition-system"` already points at
-   port 3100 for browser-tool `preview_start` usage.
+Follow **Setup** in `README.md`: it creates the control-plane database,
+provisions a branch, seeds it and starts the app on port 3100.
 
 ### Seeded demo accounts
 All use password `password123`.
@@ -85,8 +62,9 @@ All use password `password123`.
 |---|---|
 | Admin | `admin@tuition.test` |
 | Tutor | `tutor.mei@tuition.test` |
-| Student | `student.aisyah@tuition.test` (also `ahmad.abdullah@student.test` used in scripts) |
-| Parent | `parent.rahman@tuition.test` / `parent@family.test` (two children — exercises the child switcher) |
+| System admin | `sysadmin@tuition.test` |
+| Student | `aiman.abdullah@student.test` |
+| Parent | `parent@family.test` (two children — exercises the child switcher) |
 | Driver | `driver.kamal@tuition.test` |
 
 The seed also leaves: one `PENDING` account so the admin-approval queue isn't
@@ -94,9 +72,9 @@ empty, pending MC applications, an overdue invoice, and a recent driver
 location ping — so no screen looks artificially empty on first login.
 
 A **dev-only demo account switcher** lives in the user-menu (top bar): jump
-between the five seeded accounts in one click without logging out. Hard-gated
+between the six seeded accounts in one click without logging out. Hard-gated
 to `NODE_ENV=development` and to exactly those seeded emails
-(`lib/actions/demo.ts`, `lib/demo-accounts.ts`) — cannot reach production.
+(`src/services/actions/demo.ts`, `src/lib/demo-accounts.ts`) — cannot reach production.
 
 ---
 
@@ -285,7 +263,7 @@ an option list when a lookup table exists.**
 ### Content & Announcements (two deliberately separate systems — see §11)
 - **PageContent** — admin override for one named page-copy slot (title/
   subtitle); unique `key` (e.g. `"student.enrolment"`); falls back to the
-  code default in `lib/content/registry.ts` if no row exists.
+  code default in `src/services/content/registry.ts` if no row exists.
 - **ContentBlock** — an extra admin-added box attached to a page key, beyond
   the base `PageContent`. Renders as plain text with line breaks — **never**
   HTML, so an admin can't inject markup into a student's page.
@@ -375,14 +353,14 @@ child's classes) · `/parent/messages` (composer, per-tutor threads) ·
 `/driver/mc/new`.
 
 ### Framework plumbing
-`app/page.tsx` (role redirect), `layout.tsx`, `error.tsx`, `not-found.tsx`,
-`app/api/auth/[...nextauth]/route.ts`.
+`src/app/page.tsx` (role redirect), `layout.tsx`, `error.tsx`, `not-found.tsx`,
+`src/app/api/auth/[...nextauth]/route.ts`.
 
 ---
 
 ## 6. Server actions & queries (every exported function)
 
-### `lib/actions/` (16 files)
+### `src/services/actions/` (16 files)
 
 **result.ts** — `ok`, `fail`, `firstErrors`, `guarded` (the shared
 `ActionResult` plumbing every action uses).
@@ -451,7 +429,7 @@ one row per ticked grade level with its own fee — rewritten this session,
 see §11**), `updateSubject`, `deleteSubject`, `saveLookupOption`,
 `updateSetting`, `adminSetEnrolment`, `adminEnrolStudents`, `setSubjectFee`.
 
-### `lib/queries/` (16 files)
+### `src/services/queries/` (16 files)
 Every file's functions are listed in full detail in the codebase itself
 (each file is short and single-purpose); at a glance, one query module per
 domain: `driver.ts`, `table.ts` (pagination helpers), `classes.ts`,
@@ -469,9 +447,9 @@ These are things that broke once, were fixed, and now have a guard or a
 documented reason — don't re-introduce them.
 
 ### Authorization — two layers, both ends checked
-1. `proxy.ts` (Next 16's `middleware.ts`) keeps a signed-in user out of
+1. `src/proxy.ts` (Next 16's `middleware.ts`) keeps a signed-in user out of
    another role's URL space — **convenience, not the real protection.**
-2. `lib/auth/guards.ts` — `requireRole`/`requireRoleForAction` (role check),
+2. `src/middleware/auth/guards.ts` — `requireRole`/`requireRoleForAction` (role check),
    `assertCanAccessStudent` (parent→own children, tutor→own enrolled
    students only), `assertOwnsOffering`/`assertOwnsRoute` (resource
    ownership). Parent screens re-verify the `?child=` query param against
@@ -505,14 +483,14 @@ React cannot serialize a Prisma `Decimal` instance into a Client Component —
 it fails with "Only plain objects can be passed to Client Components," and
 the **build and tests still pass**; only the browser console shows it. Money
 is converted to `number` inside the query (e.g. `listInvoicesPaged`), and
-`lib/queries/client-safe.ts` makes a regression a **compile error** by
+`src/services/queries/client-safe.ts` makes a regression a **compile error** by
 walking each client-facing row type and failing the build if a `Decimal`
 shape appears anywhere in it. Add an entry there for any new row type handed
 to a `"use client"` component.
 
 ### Password hashes never leave the database
-`lib/db/prisma.ts` constructs the client with `omit: { user: { passwordHash:
-true } }` globally. The sign-in query in `lib/auth/auth.ts` is the **one**
+`src/models/db/prisma.ts` constructs the client with `omit: { user: { passwordHash:
+true } }` globally. The sign-in query in `src/middleware/auth/auth.ts` is the **one**
 place that opts back in (`omit: { passwordHash: false }`). The client's type
 must be `ReturnType<typeof createPrismaClient>` (inferred), never annotated
 as bare `PrismaClient` — a bare annotation silently discards the `omit`
@@ -554,7 +532,7 @@ caught by `tsc`), plus a specific regression guard that `tab-parts.tsx`
 server-rendered tab bars (`RoleTabs`, `MCTabs`) can still import it.
 
 ### NRIC (Malaysian IC) handling
-`lib/nric.ts`: `normaliseNric()` strips non-digits; `readNric()` parses a
+`src/lib/nric.ts`: `normaliseNric()` strips non-digits; `readNric()` parses a
 12-digit NRIC (`YYMMDD-PB-###G`), infers the century from today's date,
 rejects invalid calendar dates (e.g. 31 Feb), and derives `dateOfBirth` +
 `genderCode` (odd last digit = male). Used live in Create User — typing the
@@ -569,7 +547,7 @@ updating map, and the UI says so. All pings are deleted the instant the
 driver goes off duty; nothing older than 24h survives regardless.
 
 ### Two notification systems — don't conflate them
-- **Top-bar bell** (`getNotifications` in `lib/queries/common.ts`) —
+- **Top-bar bell** (`getNotifications` in `src/services/queries/common.ts`) —
   computed fresh from live state every page load (overdue invoices, homework
   due soon, etc.). No persistence, no per-user read/unread state.
 - **Announcements / Notice board** — a genuinely persisted system
@@ -578,7 +556,7 @@ driver goes off duty; nothing older than 24h survives regardless.
 
 ### Admin-editable content — two separate systems, on purpose
 - **Page copy** (`PageContent`/`ContentBlock`, edited at Admin → Page
-  Content) — every editable slot is *declared* in `lib/content/registry.ts`
+  Content) — every editable slot is *declared* in `src/services/content/registry.ts`
   rather than discovered from the DB, so an unknown key from a forged form
   is rejected and a page always has fallback wording. Clearing a field
   restores the built-in text. Placeholders like `{gradeLevel}` fill per
@@ -624,7 +602,7 @@ change took the Reports route from 414kb to 226kb.
   spin-button pseudo-element, separate from `<input type="number">`'s.**
   Suppressing the number spinner does not suppress this one — needs its own
   `input[type="date"]::-webkit-inner-spin-button` rule (now in
-  `app/globals.css`).
+  `src/app/globals.css`).
 
 ---
 
@@ -665,18 +643,18 @@ which are standalone diagnostics run manually.
 
 ## 9. Design system conventions
 
-- **Tokens** live in `app/globals.css` under `@theme` (Tailwind v4 CSS-first
+- **Tokens** live in `src/app/globals.css` under `@theme` (Tailwind v4 CSS-first
   config) — no component contains a raw hex value.
-- **`ActionForm` / `ActionButton` / `StepForm`** (`components/feature/
+- **`ActionForm` / `ActionButton` / `StepForm`** (`src/components/feature/
   ActionForm.tsx`, `StepForm.tsx`) wrap every server-action form/button in
   the app: consistent error banner, toast on success, pending-state
   disabling, and (for `StepForm`) a multi-step wizard where every step stays
   mounted (`hidden`, not unmounted) so one native `<form>` submits the whole
   thing and nothing typed on an earlier step is lost.
-- **`DataTable`** (`components/ui/DataTable.tsx`) — the one table behind
+- **`DataTable`** (`src/components/ui/DataTable.tsx`) — the one table behind
   every list screen. Search/filter/sort/column-visibility/page-size/page-
   number all live in the URL (shareable links), server does the querying.
-- **`Field`/`controlClasses`** (`components/ui/Field.tsx`) — shared
+- **`Field`/`controlClasses`** (`src/components/ui/Field.tsx`) — shared
   label+error+hint wrapper and base input styling used by `Input`,
   `Select`, `DatePicker`, and any hand-composed control (like the new
   Subjects level-checkbox fee inputs).
@@ -693,12 +671,9 @@ which are standalone diagnostics run manually.
 
 Roughly in priority order.
 
-1. **Playwright isn't a declared dependency.** `scripts/{smoke,audit,
-   rbac-probe,responsive}.mjs` all `import { chromium } from "playwright"`,
-   but `package.json` has no `playwright` entry anywhere. A fresh
-   `npm install` on another machine leaves those scripts (and `check:live`)
-   broken until someone notices. Add it as a devDependency; note that
-   `npx playwright install` (browser binaries) is a one-time separate step.
+1. **Playwright browsers are a separate download.** The live scripts need
+   `npx playwright install chromium` once per machine, and `npm run build`
+   before they run.
 
 2. **No true end-to-end test suite.** The Playwright usage above is
    diagnostic scripts, not a `*.spec.ts` suite with `test()`/`expect()`
@@ -710,14 +685,12 @@ Roughly in priority order.
    admin marks invoices paid by hand; reminders are logged, not sent) — a
    real next step only if this needs to scale past internal use.
 
-4. **No CI pipeline.** `check` and `check:live` exist and are fast enough
-   for every push, but nothing runs them automatically yet.
+4. **CI does not run the live checks.** `.github/workflows/ci.yml` covers
+   typecheck, lint, tests, build and a dependency audit; `check:live` is still
+   manual.
 
-5. **Messaging has no tutor inbox.** The server action already validates a
-   tutor as a legitimate sender/recipient and creates a proper thread, but
-   there is no `app/(tutor)/tutor/messages/` route or any UI for a tutor to
-   see or reply — today it only works from the parent side. The backend
-   groundwork is there; the tutor-facing screen isn't.
+5. **No outbound push or email for messages.** Every role with messaging reads
+   and replies in the app only.
 
 6. **Subjects redesign only covers creation.** The new level-checkbox
    batch-create flow (this session) handles adding subjects across levels
@@ -771,12 +744,11 @@ Roughly in priority order.
    Next.js stays on 16 — a Next 15 pin was only an experiment while
    diagnosing a suspected streaming-skeleton bug that turned out not to be a
    real bug (see below); it made no difference either way.
-3. No "Pay Now" button (spec lists one; no payment gateway in v1 by
-   design) — the fees screen explains how to pay and who confirms it
-   instead.
+3. "Pay Now" takes no payment (no gateway in v1 by design) — it explains how to
+   pay and who confirms it instead.
 
 Two production-build settings worth knowing, found while verifying a real
-build: `trustHost: true` in `lib/auth/config.ts` (without it, Auth.js
+build: `trustHost: true` in `src/middleware/auth/config.ts` (without it, Auth.js
 silently bounces every sign-in back to `/login` in production), and
 `turbopack.root` in `next.config.ts` (a stray `package-lock.json` in a
 parent directory made Turbopack infer the wrong workspace root).
@@ -795,9 +767,7 @@ If you see a stuck skeleton in a real browser, that's a new bug — if only
 in automation, check for `$RC(` in the raw HTML before suspecting the app.
 
 ### Not built at all (per spec §8, confirmed intentional)
-No native app, no background (non-foreground) GPS, no multi-tenancy, no
-payment gateway, no dark mode, no decorative visuals. No `branchId` in the
-schema.
+No background (non-foreground) GPS, no payment gateway, no outbound email or SMS.
 
 ---
 

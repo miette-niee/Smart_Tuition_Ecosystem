@@ -54,7 +54,7 @@ export async function getEnrolmentMomentum(courseOffering: Prisma.CourseOffering
   return weeklyMomentum(enrolmentMoves(rows), weekStart);
 }
 
-export const PAID_TREND_MONTHS = 6;
+const PAID_TREND_MONTHS = 6;
 
 export async function getPaidInvoiceTrend() {
   const today = startOfToday();
@@ -75,7 +75,7 @@ export async function getPaidInvoiceTrend() {
   };
 }
 
-export const PAYROLL_TREND_MONTHS = 6;
+const PAYROLL_TREND_MONTHS = 6;
 
 export async function getPaidPayrollTrend(period: string) {
   const [year, month] = period.split("-").map(Number);

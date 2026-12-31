@@ -4,16 +4,10 @@ import { revalidatePath } from "next/cache";
 import { Role } from "@prisma/client";
 import { prisma } from "@/models/db/prisma";
 import { requireRoleForAction } from "@/middleware/auth/guards";
+import { parseCoords } from "@/lib/coords";
 import { checkOnSite } from "@/lib/settings";
 import { startOfToday } from "@/services/queries/common";
 import { fail, guarded, ok, type ActionResult } from "./result";
-
-function parseCoords(formData: FormData): { lat: number; lng: number } | null {
-  const lat = Number(formData.get("lat"));
-  const lng = Number(formData.get("lng"));
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-  return { lat, lng };
-}
 
 export async function staffClockIn(
   _prev: ActionResult | null,

@@ -1,7 +1,3 @@
-// Minimal offline-fallback service worker — not a full PWA/asset cache.
-// Its only job: when a navigation request fails because there is no
-// network, serve the static offline.html shell instead of the browser's
-// own "no internet" page. Nothing else is cached or intercepted.
 const CACHE_NAME = "offline-fallback-v1";
 const OFFLINE_URL = "/offline.html";
 

@@ -1,20 +1,21 @@
 import PizZip from "pizzip";
 import Docxtemplater from "docxtemplater";
-import { monthLabel } from "@/lib/format";
+import { humanise, monthLabel, titleCase } from "@/lib/format";
+import { formatAmount } from "@/lib/numbers";
 
-export interface InvoiceTemplateLine {
+interface InvoiceTemplateLine {
   description: string;
   quantity: number;
   unit_amount: string;
   line_total: string;
 }
 
-export interface InvoiceTemplateCharge {
+interface InvoiceTemplateCharge {
   label: string;
   amount: string;
 }
 
-export interface InvoiceTemplateData {
+interface InvoiceTemplateData {
   tuition_centre_name: string;
   center_phone: string;
   center_email: string;
@@ -71,17 +72,6 @@ function formatDateLong(date: Date): string {
   return date.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 }
 
-function formatAmount(value: number): string {
-  return value.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
-
-function humaniseStatus(status: string): string {
-  return status
-    .split("_")
-    .map((word) => word.charAt(0) + word.slice(1).toLowerCase())
-    .join(" ");
-}
-
 export function buildInvoiceTemplateData(input: {
   centerName: string;
   centerPhone: string | null;
@@ -116,7 +106,7 @@ export function buildInvoiceTemplateData(input: {
     billing_period: monthLabel(input.period),
     issued_on: formatDateLong(input.issuedOn),
     due_on: formatDateLong(input.dueDate),
-    status: humaniseStatus(input.status),
+    status: titleCase(humanise(input.status)),
     bill_to: [input.studentName, input.parentName].filter(Boolean).join(" / "),
     student_standard: input.standard,
     slogan: input.slogan,

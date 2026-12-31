@@ -49,11 +49,6 @@ const RECENT_COLUMNS: Column<SqlTerminalQuery>[] = [
   },
 ];
 
-/**
- * The query box, its results, and the Recent Queries history — one client
- * island so a run (manual or "@aihelp") can both render its own results and
- * immediately prepend itself to the history table below, without a refetch.
- */
 export function SqlTerminalWorkspace({ initialRecent }: { initialRecent: SqlTerminalQuery[] }) {
   const [state, formAction, pending] = useActionState(runSqlQuery, null);
   const [recent, setRecent] = useState(initialRecent);

@@ -30,7 +30,7 @@ async function markMfaVerified(): Promise<void> {
   await unstable_update({ user: { mfaVerified: true } });
 }
 
-export type EnrollResult =
+type EnrollResult =
   | { ok: true; recoveryCodes: string[]; ticket: string }
   | { ok: false; error: string };
 

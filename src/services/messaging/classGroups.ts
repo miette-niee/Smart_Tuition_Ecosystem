@@ -5,7 +5,7 @@ import { DAY_NAMES, formatTimeRange } from "@/lib/format";
 import { addedToGroup } from "@/services/notifications/alerts";
 import { pruneCustomGroupsForOffering } from "@/services/messaging/customGroups";
 
-export interface MembershipChange {
+interface MembershipChange {
   joined: string[];
   left: string[];
 }

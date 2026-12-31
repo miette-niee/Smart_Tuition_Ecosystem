@@ -15,7 +15,7 @@ import { addDays, startOfToday } from "./common";
 import { toSkipTake, type TableParams } from "./table";
 import { monthlyAttendanceRates } from "@/lib/insights";
 
-export const STUDENT_ATTENDANCE_TREND_MONTHS = 6;
+const STUDENT_ATTENDANCE_TREND_MONTHS = 6;
 
 export async function getAdminOverview() {
   const today = startOfToday();
@@ -806,8 +806,7 @@ export async function getStudentDetail(studentId: string, tutorId?: string) {
       paid += total;
       if (invoice.paidAt && invoice.paidAt > invoice.dueDate) lateCount++;
       else onTimeCount++;
-    } else if (invoice.status === "CANCELLED") {
-    } else {
+    } else if (invoice.status !== "CANCELLED") {
       outstanding += total;
       if (invoice.status === "OVERDUE") lateCount++;
     }
@@ -898,10 +897,6 @@ export async function getStudentDetail(studentId: string, tutorId?: string) {
     subjects: [...new Set(enrolments.map((row) => row.courseOffering.subject.name))],
   };
 }
-
-export type StudentDetail = NonNullable<
-  Awaited<ReturnType<typeof getStudentDetail>>
->;
 
 const MC_PERSON = { select: { name: true } } as const;
 const MC_APPLICANT = { select: { id: true, name: true } } as const;
@@ -1527,9 +1522,6 @@ export async function getTutorDetail(userId: string) {
             orderBy: { createdAt: "asc" },
           },
           employmentProfile: { select: { hourlyRate: true, joinedOn: true } },
-          personMedicalProfile: {
-            select: { medicalNotes: true, allergies: true, insuranceCompanyName: true, hospitalPhone: true },
-          },
         },
       },
       offerings: {
@@ -1578,10 +1570,6 @@ export async function getTutorDetail(userId: string) {
     hourlyRate: tutor.user.employmentProfile?.hourlyRate ? Number(tutor.user.employmentProfile.hourlyRate) : null,
     joinedOn: tutor.user.employmentProfile?.joinedOn ?? null,
     emergencyContacts: tutor.user.emergencyContacts,
-    medicalNotes: tutor.user.personMedicalProfile?.medicalNotes ?? null,
-    allergies: tutor.user.personMedicalProfile?.allergies ?? null,
-    insuranceCompanyName: tutor.user.personMedicalProfile?.insuranceCompanyName ?? null,
-    hospitalPhone: tutor.user.personMedicalProfile?.hospitalPhone ?? null,
     classes: tutor.offerings.map((offering) => ({
       id: offering.id,
       subjectId: offering.subject.id,
@@ -1612,8 +1600,6 @@ export async function getTutorDetail(userId: string) {
     })),
   };
 }
-
-export type TutorDetail = NonNullable<Awaited<ReturnType<typeof getTutorDetail>>>;
 
 export async function getParentDetail(userId: string) {
   const parent = await prisma.parentProfile.findUnique({
@@ -1657,8 +1643,6 @@ export async function getParentDetail(userId: string) {
   };
 }
 
-export type ParentDetail = NonNullable<Awaited<ReturnType<typeof getParentDetail>>>;
-
 export async function getDriverDetail(userId: string) {
   const driver = await prisma.driverProfile.findUnique({
     where: { userId },
@@ -1680,9 +1664,6 @@ export async function getDriverDetail(userId: string) {
           emergencyContacts: {
             select: { id: true, name: true, phone: true, email: true },
             orderBy: { createdAt: "asc" },
-          },
-          personMedicalProfile: {
-            select: { medicalNotes: true, allergies: true, insuranceCompanyName: true, hospitalPhone: true },
           },
         },
       },
@@ -1711,10 +1692,6 @@ export async function getDriverDetail(userId: string) {
     phone: driver.user.phone,
     address: formatAddress(driver.user),
     emergencyContacts: driver.user.emergencyContacts,
-    medicalNotes: driver.user.personMedicalProfile?.medicalNotes ?? null,
-    allergies: driver.user.personMedicalProfile?.allergies ?? null,
-    insuranceCompanyName: driver.user.personMedicalProfile?.insuranceCompanyName ?? null,
-    hospitalPhone: driver.user.personMedicalProfile?.hospitalPhone ?? null,
     licenseNumber: driver.licenseNumber,
     licenseExpiry: driver.licenseExpiry,
     vehiclePlate: driver.driverVehicleAssignmentDrivers[0]?.vehicle.plate ?? null,
@@ -1729,8 +1706,6 @@ export async function getDriverDetail(userId: string) {
     })),
   };
 }
-
-export type DriverDetail = NonNullable<Awaited<ReturnType<typeof getDriverDetail>>>;
 
 export async function getStaffDetail(userId: string) {
   const user = await prisma.user.findUnique({
@@ -1748,14 +1723,6 @@ export async function getStaffDetail(userId: string) {
       createdAt: true,
       employmentProfile: {
         select: { jobTitle: true, department: true, joinedOn: true },
-      },
-      personMedicalProfile: {
-        select: {
-          medicalNotes: true,
-          allergies: true,
-          insuranceCompanyName: true,
-          hospitalPhone: true,
-        },
       },
       emergencyContacts: {
         select: { id: true, name: true, phone: true, email: true },
@@ -1775,11 +1742,5 @@ export async function getStaffDetail(userId: string) {
     department: user.employmentProfile?.department ?? null,
     joinedOn: user.employmentProfile?.joinedOn ?? user.createdAt,
     emergencyContacts: user.emergencyContacts,
-    medicalNotes: user.personMedicalProfile?.medicalNotes ?? null,
-    allergies: user.personMedicalProfile?.allergies ?? null,
-    insuranceCompanyName: user.personMedicalProfile?.insuranceCompanyName ?? null,
-    hospitalPhone: user.personMedicalProfile?.hospitalPhone ?? null,
   };
 }
-
-export type StaffDetail = NonNullable<Awaited<ReturnType<typeof getStaffDetail>>>;

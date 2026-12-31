@@ -45,9 +45,9 @@ async function assertCanReachConversation(user: SessionUser, conversationId: str
   if (isAdminRole(user.role)) return;
   const participant = await prisma.conversationParticipant.findUnique({
     where: { conversationId_userId: { conversationId, userId: user.id } },
-    select: { id: true },
+    select: { leftAt: true },
   });
-  if (!participant) throw new AuthorizationError();
+  if (!participant || participant.leftAt) throw new AuthorizationError();
 }
 
 async function checkHomework(user: SessionUser, homeworkId: string): Promise<void> {

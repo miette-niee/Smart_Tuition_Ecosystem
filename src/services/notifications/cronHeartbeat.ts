@@ -3,7 +3,7 @@ import { settingUpsertArgs } from "@/services/settings-write";
 
 const KEY_PREFIX = "cron.lastRun.";
 
-export const CRON_SCHEDULE_HOURS: Record<string, number> = {
+const CRON_SCHEDULE_HOURS: Record<string, number> = {
   "auto-bill": 24,
   "finalize-drops": 24,
   "mark-absent": 1,

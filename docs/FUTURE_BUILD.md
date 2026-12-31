@@ -17,7 +17,7 @@ Each entry: what's wanted, why it's not built, what it needs to get built.
 (originally: "every 30th of the month").
 
 **Status:** Built. `POST/GET /api/cron/auto-bill` bills every student with
-nothing invoiced for the current period (`lib/billing/create.ts`), refuses
+nothing invoiced for the current period (`src/services/billing/create.ts`), refuses
 every request unless `CRON_SECRET` matches, and runs monthly on day 28 —
 cron has no "last day of month," and day 30 would silently skip every
 February. Raising an invoice this way now also marks it `autoBilled`, which
@@ -37,7 +37,7 @@ the app.
 
 **Status:** Not built, and this is a narrower gap than it first looked.
 The admin-facing side is real, not decorative: `getNotifications()` in
-`lib/queries/common.ts` computes each role's bell entries live off actual
+`src/services/queries/common.ts` computes each role's bell entries live off actual
 data (overdue invoices, pending approvals, auto-billed batches, etc.) —
 there was no missing `Notification` model to add for that half. What's
 actually missing is outbound email: no `EmailProvider` integration exists
@@ -54,7 +54,7 @@ attaching to whichever feature asks for it first.
 
 **What:** Parents should be able to actually pay an invoice from the app
 instead of the current honest "not wired to a gateway yet" Pay Now modal
-(`app/(parent)/parent/payments/PayNowButton.tsx`).
+(`src/app/(parent)/parent/payments/PayNowButton.tsx`).
 
 **Status:** Not built. This needs a Malaysian payment service provider
 account, not just code — you can't call FPX directly, you go through a PSP
@@ -72,42 +72,30 @@ bill and redirects to the hosted checkout, a webhook route that verifies
 the signature and marks the invoice paid, and a decision on what to do
 about partial/failed payments and refunds.
 
-## 4. Multi-tenant SaaS architecture (selling to multiple tuition centres)
+## 4. Self-service onboarding for new tuition centres
 
-**What:** The product direction is to sell this system to multiple,
-unrelated tuition centres/institutions — not just run one instance for one
-centre.
+**What:** Selling the system to unrelated centres without an engineer adding
+each one.
 
-**Status:** Not built. The app is currently single-tenant: one
-`AdminSettings` row, no `tenantId` anywhere, every query implicitly assumes
-"there is exactly one centre." The standard, low-cost pattern for this is a
-single codebase + single database with a `TuitionCentre` (tenant) table,
-every other table gaining a `tenantId` foreign key, and subdomain routing
-(`abc.yourapp.com` → tenant "abc") resolved in middleware so one deploy
-serves every customer. Separate databases per customer is the more
-expensive alternative and only starts making sense once one customer is
-big enough to need dedicated isolation.
+**Status:** The isolation is built: one database per branch, a control plane
+that maps hostnames to branches, and `scripts/provision-branch.ts` to create
+one. Onboarding is still a command run by hand, and centres are not billed
+for the service.
 
-**Needed to finish:** This is a multi-week structural project, not a
-polish item — it touches auth, every Prisma query (needs `tenantId`
-scoping, ideally enforced centrally via Prisma middleware so no individual
-query can forget it — a missed filter here means one centre sees another
-centre's students), every URL, and billing (the centre itself becomes a
-paying SaaS customer, separate from the FPX flow their parents use). Needs
-its own scoping/kickoff before starting, not something to fold into
-feature-by-feature work.
+**Needed to finish:** A decision on sign-up and pricing, then a screen that
+runs the provisioning steps and records them.
 
 ## 5. Database operational hardening (indexes, pooling, migration discipline)
 
 **What:** Keep the Postgres/Prisma database healthy as real customer data
-and concurrent traffic grow, especially once multi-tenant (item 4).
+and concurrent traffic grow, as branches are added (item 4).
 
 **Status:** Not built/audited. Schema migrations and backups are already
 in reasonable shape (Prisma migrations are version-controlled; any managed
 Postgres host gives automated backups + point-in-time recovery for free).
 What's not yet done:
 - **Indexes** on the columns that will actually get hit hard under load —
-  `tenantId`, `studentId`, `createdAt`-style columns on the big tables
+  `studentId`, `createdAt`-style columns on the big tables
   (invoices, attendance, messages) — haven't been audited/added.
 - **Connection pooling** (PgBouncer, or a host's built-in pooler like
   Neon/Supabase) isn't configured. Serverless deploys open many short-lived
@@ -135,15 +123,8 @@ ownership server-side (`requireRoleForAction`, `assertCanAccessStudent`,
 etc.) rather than trusting client state, which is the part that actually
 stops one parent from reaching another family's data today. Not yet
 done:
-- Rate limiting on auth endpoints (login, password reset) to blunt
-  credential-stuffing/brute-force attempts.
 - Webhook signature verification for any future payment gateway (item 3)
   — verify `X-Signature`, never trust a redirect alone.
-- A dependency-audit habit (`npm audit` / Dependabot) as part of the
-  regular workflow, not a one-off.
-- Once multi-tenant (item 4): a dedicated audit that tenant-scoping is
-  enforced everywhere, since a missed filter there is a cross-customer
-  data leak, not just a bug.
 - Secrets handling review (`CRON_SECRET`, future payment API keys,
   `DATABASE_URL`) — confirm none end up logged or exposed client-side.
 
@@ -189,7 +170,7 @@ risk here) and a live map UI on the parent side.
 
 **What:** Confirm a student/tutor is physically at the centre using
 network signals, as a supplement or alternative to the existing
-geofenced GPS check-in (`lib/settings.ts` haversine distance check).
+geofenced GPS check-in (`src/lib/settings.ts` haversine distance check).
 
 **Status:** Not built — and not recommended as a primary method. IP
 address only reliably identifies an ISP/region, not a building; accurate
@@ -212,38 +193,26 @@ more than one enrolled child, rather than a manual per-invoice discount.
 **Status:** Not built. A `sibling_discount_percent` setting exists in
 `SystemSetting` (seeded at 10%) but nothing reads it — no invoice logic
 checks whether a student has an enrolled sibling or computes a discount
-from it. The invoice PDF (`lib/pdf/invoice.ts`) shows a "Sibling Discount"
+from it. The invoice PDF (`src/lib/pdf/invoice.ts`) shows a "Sibling Discount"
 line for readability, but it is currently always RM 0.00 — a display
 placeholder, not a real calculation.
 
 **Needed to finish:** Decide the actual policy (discount per additional
 sibling? capped at N children? which invoice absorbs it when multiple
 siblings are billed separately?), then wire it into
-`lib/billing/create.ts` alongside the existing discount/tax computation so
+`src/services/billing/create.ts` alongside the existing discount/tax computation so
 it's a real amount on the invoice record, not just a PDF label.
 
-## 11. PWA — installable, app-like mobile experience
+## 11. Offline use of already-visited pages
 
-**What:** Secondary school students (Form 1–5) mostly use this on a phone,
-not a PC, so the app should feel like a real installed app on mobile:
-home-screen icon, full-screen window (no browser chrome), and offline
-caching of already-visited pages — without maintaining a second native
-codebase.
+**What:** Students mostly use this on a phone, sometimes without a signal.
 
-**Status:** Not built. This app is already responsive Next.js, so this is
-additive, not a rewrite: needs a `manifest.json` (name, icons, theme
-color, `display: "standalone"`), a service worker (via `next-pwa` or a
-hand-rolled one) for offline caching and the install prompt, and app
-icons at the standard sizes. Reliable background push notifications are
-a separate, harder problem on iOS Safari specifically (iOS 16.4+ only
-supports web push for an installed/home-screen PWA, not a browser tab) —
-that's really item 2 (email delivery) territory until it's scoped on its
-own, not a PWA-manifest problem.
+**Status:** The app is installable (`public/manifest.webmanifest`, icons) and
+shows an offline page through `public/sw.js`. Visited pages are deliberately
+not cached, because they hold personal data.
 
-**Needed to finish:** Add the manifest + service worker + icon set, pick
-and configure a PWA toolchain (`next-pwa` is the standard choice for
-Next.js), and decide whether push notifications are in scope for v1 or a
-later addition given the iOS caveat above.
+**Needed to finish:** A decision on which screens, if any, are safe to keep on
+a shared or lost phone.
 
 ---
 

@@ -14,9 +14,6 @@ interface DisplayMessage extends AiChatMessage {
   greeting?: boolean;
 }
 
-/** The always-available floating counterpart to the full /admin/ai-assistant
- * page — same backend action, same guardrails, a shorter conversation meant
- * for a quick question without leaving the current page. */
 export function AiFloatingWidget({
   userName,
   moneyTopicsBlocked,

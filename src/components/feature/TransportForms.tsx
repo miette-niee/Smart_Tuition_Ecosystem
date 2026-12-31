@@ -12,7 +12,7 @@ import { useToast } from "@/components/ui/Toast";
 import { createReservation, updatePickupTime } from "@/services/actions/transport";
 import { formatTime, minutesToTime } from "@/lib/format";
 
-export interface RouteOption {
+interface RouteOption {
   value: string;
   label: string;
 }

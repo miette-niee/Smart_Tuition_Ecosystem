@@ -1,13 +1,13 @@
 import { ConversationRole } from "@prisma/client";
 import type { BranchTransactionClient } from "@/models/db/branchClientFactory";
 
-export interface GroupParticipant {
+interface GroupParticipant {
   id: string;
   userId: string;
   leftAt: Date | null;
 }
 
-export interface Admissions {
+interface Admissions {
   joined: string[];
   admit: (tx: BranchTransactionClient) => Promise<void>;
 }

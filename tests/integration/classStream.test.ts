@@ -9,7 +9,7 @@ const { auth } = await import("@/middleware/auth/auth");
 const {
   postClassAnnouncement,
   commentOnClassAnnouncement,
-  reactToClassAnnouncement,
+  reactToClassAnnouncementComment,
 } = await import("@/services/actions/classStream");
 
 const db = asMock(prisma);
@@ -127,17 +127,18 @@ describe("commentOnClassAnnouncement", () => {
   });
 });
 
-describe("reactToClassAnnouncement", () => {
+describe("reactToClassAnnouncementComment", () => {
   beforeEach(() => {
     vi.mocked(auth).mockResolvedValue({ user: sessionUser("TUTOR") } as never);
+    db.comment.findUnique.mockResolvedValue({ ownerId: "post-1" });
     db.classPost.findUnique.mockResolvedValue({ courseOfferingId: "off-1" });
     db.courseOffering.findFirst.mockResolvedValue({ id: "off-1" });
   });
 
   it("rejects an emoji that is not in the fixed set", async () => {
-    const result = await reactToClassAnnouncement(
+    const result = await reactToClassAnnouncementComment(
       null,
-      form({ announcementId: "post-1", emoji: "🍕" }),
+      form({ commentId: "comment-1", emoji: "🍕" }),
     );
 
     expect(result.ok).toBe(false);
@@ -148,16 +149,16 @@ describe("reactToClassAnnouncement", () => {
     db.reaction.findFirst.mockResolvedValue(null);
     db.reaction.create.mockResolvedValue({});
 
-    const result = await reactToClassAnnouncement(
+    const result = await reactToClassAnnouncementComment(
       null,
-      form({ announcementId: "post-1", emoji: "👍" }),
+      form({ commentId: "comment-1", emoji: "👍" }),
     );
 
     expect(result.ok).toBe(true);
     expect(db.reaction.create).toHaveBeenCalledOnce();
     expect(db.reaction.create.mock.calls[0][0].data).toMatchObject({
-      ownerType: "CLASS_POST",
-      ownerId: "post-1",
+      ownerType: "COMMENT",
+      ownerId: "comment-1",
       emoji: "👍",
     });
     expect(db.reaction.delete).not.toHaveBeenCalled();
@@ -167,9 +168,9 @@ describe("reactToClassAnnouncement", () => {
     db.reaction.findFirst.mockResolvedValue({ id: "rx-1", emoji: "👍" });
     db.reaction.delete.mockResolvedValue({});
 
-    const result = await reactToClassAnnouncement(
+    const result = await reactToClassAnnouncementComment(
       null,
-      form({ announcementId: "post-1", emoji: "👍" }),
+      form({ commentId: "comment-1", emoji: "👍" }),
     );
 
     expect(result.ok).toBe(true);
@@ -184,16 +185,16 @@ describe("reactToClassAnnouncement", () => {
     db.reaction.delete.mockResolvedValue({});
     db.reaction.create.mockResolvedValue({});
 
-    const result = await reactToClassAnnouncement(
+    const result = await reactToClassAnnouncementComment(
       null,
-      form({ announcementId: "post-1", emoji: "❤️" }),
+      form({ commentId: "comment-1", emoji: "❤️" }),
     );
 
     expect(result.ok).toBe(true);
     expect(db.reaction.delete).toHaveBeenCalledWith({ where: { id: "rx-1" } });
     expect(db.reaction.create.mock.calls[0][0].data).toMatchObject({
-      ownerType: "CLASS_POST",
-      ownerId: "post-1",
+      ownerType: "COMMENT",
+      ownerId: "comment-1",
       emoji: "❤️",
     });
   });

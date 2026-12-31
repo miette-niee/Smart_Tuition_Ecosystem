@@ -1,43 +1,72 @@
 # Tuition Management System
 
 A single Next.js app (App Router, TypeScript) covering scheduling, attendance, fees,
-homework/quizzes, MC applications and transport for one tuition center, across five
-roles: **Student, Tutor, Admin, Parent, Driver**.
+homework/quizzes, MC applications and transport for tuition centers, across six
+roles: **Student, Tutor, Admin, System Admin, Parent, Driver**. Each branch has its
+own database.
 
 Built to `tuition-management-system-spec.md`. Section references in the code and below
 point back at that spec.
 
 ## Setup (local development)
 
-1. **Set the database URL.** Copy `.env.example` to `.env` and point
-   `DATABASE_URL` at a local PostgreSQL server:
+Needs Node.js 22 and PostgreSQL 16. Every branch of the center has its own
+database, and a separate control-plane database records which branch a
+hostname belongs to, so local setup creates both.
+
+1. **Environment.** Copy `.env.example` to `.env` (gitignored; the example
+   documents every variable) and set, with your own Postgres password:
 
    ```
    DATABASE_URL="postgresql://postgres:YOUR_PASSWORD@localhost:5432/tuition_system?schema=public"
    DIRECT_URL="postgresql://postgres:YOUR_PASSWORD@localhost:5432/tuition_system?schema=public"
+   CONTROL_PLANE_DATABASE_URL="postgresql://postgres:YOUR_PASSWORD@localhost:5432/tuition_control_plane?schema=public"
+   CONTROL_PLANE_DIRECT_URL="postgresql://postgres:YOUR_PASSWORD@localhost:5432/tuition_control_plane?schema=public"
+   CLUSTER_ADMIN_DATABASE_URL="postgresql://postgres:YOUR_PASSWORD@localhost:5432/postgres"
    ```
 
-   Generate `AUTH_SECRET` with `openssl rand -base64 32`. `.env` is gitignored;
-   `.env.example` is the template and documents every variable.
+   Generate `AUTH_SECRET` with `openssl rand -base64 32`. Leave `S3_BUCKET`
+   empty: uploads then fall back to `./storage` on disk
+   (`src/lib/storage/index.ts`).
 
-   Leave `S3_BUCKET` empty. With no bucket configured, uploads fall back to
-   `./storage` on disk, so local development needs no AWS account
-   (`lib/storage/index.ts`).
-
-2. **Create the schema and seed it.** `prisma migrate dev` creates the
-   `tuition_system` database if it does not exist:
+2. **Install, and create the control plane.** Prisma creates the database if it
+   does not exist:
 
    ```bash
-   npx prisma migrate reset --force --skip-seed && npx prisma migrate dev --name init
+   npm ci
+   npx prisma migrate deploy --schema=prisma-control-plane/schema.prisma
    ```
 
-   The reset is only needed the first time, or after a schema rewrite.
+3. **Create a branch.** This creates its database and role, runs the
+   migrations, and writes its connection string to
+   `.tenancy/branch-secrets/main.json` (gitignored):
 
-3. **Run it.**
+   ```bash
+   npx tsx scripts/provision-branch.ts --centre brightpath --branch main \
+     --centre-name "Bright Path Tuition" --branch-name "Main Branch"
+   ```
+
+4. **Load the demo data.** `npm run db:seed` seeds whatever `DATABASE_URL` and
+   `DIRECT_URL` point at, and **deletes what is already there first**. Set both
+   to the `directUrl` in that file for this one command, then add the
+   programmes, which find the branch by themselves:
+
+   ```bash
+   npm run db:seed
+   npm run db:seed:programmes
+   ```
+
+5. **Run it.** In development plain `localhost` opens the first active branch:
 
    ```bash
    npm run dev -- -p 3100
    ```
+
+   A production build (`npm run build`, then `npm run start -- -p 3100`) only
+   answers on a branch hostname, so open `http://main.localhost:3100` and set
+   `NEXTAUTH_URL` to the same address. It also requires tutors, admins and
+   system admins to set up an authenticator app at first sign-in; development
+   skips that step.
 
 ## Deployment
 
@@ -48,7 +77,7 @@ is empty on start, gone on stop, and not shared between tasks.
 
 See **[`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md)** for the full walkthrough:
 ECR build and push, migrations as a one-off task, the S3 bucket policy,
-EventBridge Scheduler rules for the four cron jobs, Secrets Manager wiring,
+EventBridge Scheduler rules for the five cron jobs, Secrets Manager wiring,
 and backup/rollback.
 
 ```bash
@@ -66,11 +95,12 @@ All use the password `password123`.
 |---|---|
 | Admin | `admin@tuition.test` |
 | Tutor | `tutor.mei@tuition.test` |
-| Student | `student.aisyah@tuition.test` |
-| Parent | `parent.rahman@tuition.test` (two children — exercises the child switcher) |
+| System admin | `sysadmin@tuition.test` |
+| Student | `aiman.abdullah@student.test` |
+| Parent | `parent@family.test` (two children — exercises the child switcher) |
 | Driver | `driver.kamal@tuition.test` |
 
-The seed also leaves one PENDING account (`student.newjoiner@tuition.test`) so the
+The seed also leaves one PENDING account (`marcus@gmail.com`) so the
 admin approval queue is not empty, plus pending MC applications, an overdue invoice
 and a recent driver location ping.
 
@@ -91,7 +121,7 @@ tutor's roster gained two one-tap toggles. It rolls up per class as
 Quiet → Occasional → Engaged → Very engaged. Anything showing 0% simply has not
 been recorded yet; nothing is inferred.
 
-**DataTable** (`components/ui/DataTable.tsx`) — one table behind every list screen.
+**DataTable** (`src/components/ui/DataTable.tsx`) — one table behind every list screen.
 Search, filters, column show/hide, sorting, page size and page number all live in
 the URL, so the server does the querying and any view is a shareable link.
 Pagination is `skip`/`take` + `count` in Postgres, never fetch-all-then-slice.
@@ -100,8 +130,8 @@ Pagination is `skip`/`take` + `count` in Postgres, never fetch-all-then-slice.
 
 | Command | What it does |
 |---|---|
-| `npm run check` | typecheck → 130 unit tests → production build |
-| `npm run check:live` | against a running server: renders all 41 routes as each role, then audits their HTML for accessibility |
+| `npm run check` | typecheck → unit tests → production build |
+| `npm run check:live` | against a running server, after `npm run build`: renders every route as each role, then checks accessibility, access control, layout, personal-data leaks and detail pages |
 | `npm test` | Vitest only (mocked Prisma — never touches the database) |
 | `npm run lint` | ESLint, including the React Compiler purity and effect rules |
 | `npm run smoke` | signs in as each role, asserts every route it owns actually rendered — and that no response body contains a bcrypt hash or a sensitive field name |
@@ -136,10 +166,10 @@ caught on both parent routes while leaving every other case passing.
 
 **A denied page returns 200, not 403 or 404.** These routes stream, so the shell and
 its headers are already flushed by the time the ownership check throws. React then
-emits `$RX` to fault the suspended boundary and the client swaps in `app/not-found.tsx`.
+emits `$RX` to fault the suspended boundary and the client swaps in `src/app/not-found.tsx`.
 No data leaks — the body never contains the other account's record — but the status
 code is not the signal, which is why the probe inspects the body. Role-level blocks
-differ: `proxy.ts` catches those before rendering starts, so they are a clean 307.
+differ: `src/proxy.ts` catches those before rendering starts, so they are a clean 307.
 
 `tests/destructive-confirm.test.ts` fails if any `ActionButton` with
 `variant="danger"` lacks a `confirm` prop. `ActionButton` fires immediately without
@@ -231,15 +261,15 @@ are ever stored, only a bank reference.
 
 ### Design system
 
-Tokens live in `app/globals.css` under `@theme`. Tailwind v4 is CSS-first, so there is
+Tokens live in `src/app/globals.css` under `@theme`. Tailwind v4 is CSS-first, so there is
 no `tailwind.config.ts` — that block *is* the token file. No component contains a raw
 hex value.
 
 ### Authorization
 
-Two layers. `proxy.ts` (the Next 16 replacement for `middleware.ts`) keeps a signed-in
+Two layers. `src/proxy.ts` (the Next 16 replacement for `middleware.ts`) keeps a signed-in
 user out of another role's URL space — that is a convenience, not the protection. The
-real checks are in `lib/auth/guards.ts` and run inside every Server Action and page:
+real checks are in `src/middleware/auth/guards.ts` and run inside every Server Action and page:
 
 - `requireRole(...)` / `requireRoleForAction(...)` — role check
 - `assertCanAccessStudent(user, studentId)` — a parent only reaches linked children, a
@@ -285,7 +315,7 @@ passed to Client Components"*. The fees table received three of them (`subtotal`
 build passed, the tests passed, and the page still rendered.
 
 Money is now converted to `number` inside `listInvoicesPaged`, so every caller is
-safe rather than each page remembering. `lib/queries/client-safe.ts` makes a
+safe rather than each page remembering. `src/services/queries/client-safe.ts` makes a
 regression a **compile error**: it walks each client-facing row type and fails the
 build if a `Decimal` appears anywhere in its shape. Verified by removing the
 conversion, which produced `Type 'true' does not satisfy the constraint 'false'` on
@@ -294,16 +324,16 @@ the invoice line. Add an entry there whenever a new row type is passed to a
 
 #### Password hashes
 
-The Prisma client in `lib/db/prisma.ts` is constructed with
-`omit: { user: { passwordHash: true } }`. About thirty queries do
+The Prisma client in `src/models/db/branchClientFactory.ts` is constructed with
+`omit: { user: { passwordHash: true, totpSecret: true } }`. About thirty queries do
 `include: { user: true }`, and a User object handed to a Client Component is
 serialised into the RSC payload sent to the browser — three admin screens were doing
 exactly that. Omitting the column globally makes it unreachable by default; the
-sign-in query in `lib/auth/auth.ts` is the one place that opts back in with
-`omit: { passwordHash: false }`. `npm run smoke` fails on any response body
+sign-in query in `src/middleware/auth/verifyCredentials.ts` opts back in with
+`omit: { passwordHash: false }`, as do the session check and the authenticator removal. `npm run smoke` fails on any response body
 containing a bcrypt hash, so a regression cannot land quietly.
 
-Note the client's type is derived (`ReturnType<typeof createPrismaClient>`) rather
+Note the client's type is derived (`ReturnType<typeof createBranchPrismaClient>`) rather
 than annotated as `PrismaClient` — a bare annotation discards the `omit` config and
 the compiler stops enforcing it.
 
@@ -386,7 +416,7 @@ Two separate things, deliberately kept apart.
 
 **Page copy** lives in `page_content` and `content_block`, edited from
 **Admin → Page Content**. Every editable region is declared in
-`lib/content/registry.ts` rather than discovered from the database, so the admin
+`src/services/content/registry.ts` rather than discovered from the database, so the admin
 screen can list what exists before anything has been edited, an unknown key from
 a forged form is rejected, and a page always has wording to fall back on.
 Clearing a field restores the built-in text — a heading can never end up blank.
@@ -421,13 +451,13 @@ truncating:
 ## Troubleshooting
 
 **Every page 500s with "Error creating UUID".** A session cookie issued before
-the ids became UUIDs. `getSessionUser` and `proxy.ts` now reject non-UUID
+the ids became UUIDs. `getSessionUser` and `src/proxy.ts` now reject non-UUID
 session ids and sign you out instead of crashing. If it ever recurs, rotate
 `AUTH_SECRET` in `.env` — that invalidates every existing cookie.
 
 **Sign-in fails for every account.** Check the database actually has rows:
-`prisma migrate reset` does not seed unless you drop `--skip-seed`. Run
-`npm run db:seed`. An empty `grade_level` table also breaks registration,
+a newly provisioned branch has reference data but no accounts. Seed it as in
+Setup step 4. An empty `grade_level` table also breaks registration,
 because the level dropdown has nothing to select.
 
 **A newly registered account cannot sign in.** That is by design (Section 5.3) —
@@ -464,18 +494,20 @@ Three, all deliberate:
    and drops `url = env(...)`. v6 is the stable, well-documented path. Next.js stays on
    16 — a spell on 15.x was only an experiment while diagnosing the skeletons above, and
    made no difference.
-3. **No "Pay Now" button.** Section 5.1 lists one; Section 8 rules out a payment
-   gateway for v1. A button that cannot take a payment is worse than none, so the fees
-   screen explains how to pay and who confirms it. Wiring a gateway there is the P1 change.
+3. **"Pay Now" takes no payment.** Section 8 rules out a payment gateway for v1, so
+   the button explains how to pay by bank transfer or at the counter and who confirms
+   it. Wiring a gateway there is the P1 change.
 
 Two settings worth knowing about, both found while verifying a production build:
 
-- `trustHost: true` in `lib/auth/config.ts`. Without it Auth.js refuses to set a session
+- `trustHost: true` in `src/middleware/auth/config.ts`. Without it Auth.js refuses to set a session
   cookie in a production build and silently bounces every sign-in back to `/login`.
 - `turbopack.root` in `next.config.ts`. A stray `package-lock.json` in `C:\Users\USER`
   made Turbopack infer the wrong workspace root.
 
 ## Not built (per Section 8)
 
-No native app, no background GPS, no multi-tenancy, no payment gateway, no dark mode,
-no decorative visuals. The schema carries no `branchId` — single center, confirmed.
+No background GPS, no payment gateway, no outbound email or SMS. Branches are kept apart
+by giving each its own database, so the application schema carries no `branchId`; routing
+lives in `prisma-control-plane/schema.prisma`. `ios/` is a Capacitor shell around the
+hosted site.

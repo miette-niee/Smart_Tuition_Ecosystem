@@ -2,10 +2,9 @@
 
 import { Check, Copy } from "lucide-react";
 import { useState } from "react";
-import { cn } from "@/lib/cn";
 import { useToast } from "./Toast";
 
-export function CopyField({ label, value, className }: { label: string; value: string; className?: string }) {
+export function CopyField({ label, value }: { label: string; value: string }) {
   const [copied, setCopied] = useState(false);
   const toast = useToast();
 
@@ -32,7 +31,7 @@ export function CopyField({ label, value, className }: { label: string; value: s
   }
 
   return (
-    <div className={cn("flex items-center justify-between gap-3 rounded-md border border-border bg-bg px-3 py-2", className)}>
+    <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-bg px-3 py-2">
       <div className="min-w-0">
         <p className="text-xs text-secondary">{label}</p>
         <p className="truncate text-sm font-medium text-primary">{value}</p>

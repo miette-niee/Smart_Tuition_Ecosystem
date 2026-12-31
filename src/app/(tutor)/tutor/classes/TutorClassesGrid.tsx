@@ -12,7 +12,7 @@ import { reorderTutorClasses, unarchiveCourseOffering } from "@/services/actions
 import { cn } from "@/lib/cn";
 import { DAY_NAMES, courseOfferingDisplayName, formatTimeRange } from "@/lib/format";
 
-export type TutorClassCard = {
+type TutorClassCard = {
   id: string;
   name: string | null;
   subjectName: string;

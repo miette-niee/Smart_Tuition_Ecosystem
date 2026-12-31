@@ -19,7 +19,7 @@ import {
   type Option,
 } from "@/components/feature/profileFields";
 
-export const EMPLOYMENT_TYPE_OPTIONS: Option[] = [
+const EMPLOYMENT_TYPE_OPTIONS: Option[] = [
   { value: "PART_TIME", label: "Part Time" },
   { value: "FULL_TIME", label: "Full Time" },
 ];
@@ -276,7 +276,7 @@ export function studentDetailsStep(context: ProfileStepContext): FormStep {
   };
 }
 
-export function teachingDetailsStep(context: ProfileStepContext): FormStep {
+function teachingDetailsStep(context: ProfileStepContext): FormStep {
   const { values } = context;
   return {
     id: "teaching",
@@ -316,7 +316,7 @@ function centerSetLabel(label: string) {
   );
 }
 
-export function employmentStep(context: ProfileStepContext): FormStep {
+function employmentStep(context: ProfileStepContext): FormStep {
   const { values, employmentType, setEmploymentType } = context;
   const salaried = employmentType === "FULL_TIME";
   const readOnly = context.mode === "edit";
@@ -396,7 +396,7 @@ export function employmentStep(context: ProfileStepContext): FormStep {
   };
 }
 
-export function bankInformationStep(context: ProfileStepContext): FormStep {
+function bankInformationStep(context: ProfileStepContext): FormStep {
   const { values } = context;
   return {
     id: "bank",
@@ -455,7 +455,7 @@ export function bankInformationStep(context: ProfileStepContext): FormStep {
   };
 }
 
-export function licenceStep(context: ProfileStepContext): FormStep {
+function licenceStep(context: ProfileStepContext): FormStep {
   const { values } = context;
   return {
     id: "licence",
@@ -487,7 +487,7 @@ export function licenceStep(context: ProfileStepContext): FormStep {
   };
 }
 
-export function emergencyContactStep(context: ProfileStepContext): FormStep {
+function emergencyContactStep(context: ProfileStepContext): FormStep {
   return {
     id: "emergency",
     title: "Emergency Contact",

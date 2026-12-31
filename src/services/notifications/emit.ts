@@ -1,7 +1,7 @@
 import { NotificationTone, Role } from "@prisma/client";
 import { prisma } from "@/models/db/prisma";
 
-export interface NotificationInput {
+interface NotificationInput {
   kind: string;
   title: string;
   detail: string;
