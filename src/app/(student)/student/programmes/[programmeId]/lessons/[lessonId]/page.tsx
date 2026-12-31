@@ -5,7 +5,7 @@ import { requireRole } from "@/middleware/auth/guards";
 import {
   getAssessmentSubmissions,
   getLessonDetail,
-  getProgrammeLessonImages,
+  getSignQuiz,
   getStudentEnrolment,
 } from "@/services/queries/programmes";
 import { getStudentId } from "@/services/queries/student";
@@ -16,15 +16,11 @@ import { BackButton } from "@/components/ui/BackButton";
 import { ActionButton } from "@/components/feature/ActionForm";
 import { TakeQuizPanel } from "@/components/feature/TakeQuizPanel";
 import { QuizAnswerReview } from "@/components/feature/QuizAnswerReview";
-import { LessonImageGallery, type LessonImage } from "@/components/feature/LessonImageGallery";
-import { signQuizEntryFor } from "@/content/sign-quiz";
-import { SIGN_FINAL_TEST } from "@/content/sign-quiz/final-test";
+import { LessonImageGallery } from "@/components/feature/LessonImageGallery";
 import { SignQuiz } from "@/components/feature/SignQuiz";
 import { PlateColorGuide } from "@/components/feature/PlateColorGuide";
-import type { QuizQuestion } from "@/services/quiz";
+import { checkedAnswer, withoutAnswers, type QuizAnswer, type QuizQuestion } from "@/services/quiz";
 import { markLessonComplete } from "@/services/actions/programmes";
-
-const MIN_SIGN_QUIZ_IMAGES = 2;
 
 export default async function StudentLessonPage({
   params,
@@ -58,17 +54,15 @@ export default async function StudentLessonPage({
   const done = progress?.status === "COMPLETED";
 
   const quiz = lesson.assessments[0];
-  const quizQuestions = quiz ? (quiz.questions as unknown as QuizQuestion[]) : null;
+  const quizQuestions = quiz ? (quiz.questions as unknown as QuizQuestion[]) : [];
+  const signQuiz = await getSignQuiz(programmeId, lesson);
   const quizSubmission = quiz ? submissions.get(quiz.id) : undefined;
-  const lessonImages = Array.isArray(lesson.images) ? (lesson.images as unknown as LessonImage[]) : [];
-  const quizImages = lessonImages.map((image) => ({ ...image, ...signQuizEntryFor(image.src) }));
-  const isFinalTest = lesson.title === SIGN_FINAL_TEST.lessonTitle;
-  const finalTestSigns = isFinalTest
-    ? (await getProgrammeLessonImages(programmeId, lessonId)).flatMap((image) => {
-        const entry = signQuizEntryFor(image.src);
-        return entry ? [{ ...image, ...entry }] : [];
-      })
-    : [];
+  const quizAnswers = (quizSubmission?.answers ?? {}) as Record<string, QuizAnswer>;
+  const checkedAnswers = Object.fromEntries(
+    quizQuestions
+      .filter((question) => quizAnswers[question.id] !== undefined)
+      .map((question) => [question.id, checkedAnswer(question, quizAnswers[question.id])]),
+  );
 
   const lessonContent = (
     <>
@@ -91,18 +85,18 @@ export default async function StudentLessonPage({
         } title={lesson.title} description={`${lesson.module.level.name} · ${lesson.module.name}`} />
 
       <div className="flex flex-col gap-4">
-        {isFinalTest && finalTestSigns.length >= MIN_SIGN_QUIZ_IMAGES ? (
+        {signQuiz?.questionLimit ? (
           <SignQuiz
-            images={finalTestSigns}
-            questionLimit={SIGN_FINAL_TEST.questionCount}
+            images={signQuiz.signs}
+            questionLimit={signQuiz.questionLimit}
             programmeId={programmeId}
             lessonId={lessonId}
             done={done}
           >
             <div className="whitespace-pre-line text-sm leading-relaxed text-primary">{lesson.body}</div>
           </SignQuiz>
-        ) : quiz && quizQuestions ? (
-          quizSubmission ? (
+        ) : quiz ? (
+          quizSubmission?.status === "SUBMITTED" ? (
             <div className="flex flex-col gap-4">
               {lesson.body && (
                 <div className="whitespace-pre-line text-sm leading-relaxed text-primary">{lesson.body}</div>
@@ -116,20 +110,21 @@ export default async function StudentLessonPage({
               </div>
               <QuizAnswerReview
                 questions={quizQuestions}
-                answers={quizSubmission.answers as Record<string, number | number[] | string>}
+                answers={quizAnswers}
               />
             </div>
           ) : (
             <TakeQuizPanel
               assessmentId={quiz.id}
               programmeId={programmeId}
-              questions={quizQuestions}
+              questions={quizQuestions.map(withoutAnswers)}
+              checkedAnswers={checkedAnswers}
               randomizeOrder={quiz.randomizeOrder}
               description={lesson.body}
             />
           )
-        ) : quizImages.length >= MIN_SIGN_QUIZ_IMAGES ? (
-          <SignQuiz images={quizImages} programmeId={programmeId} lessonId={lessonId} done={done}>
+        ) : signQuiz ? (
+          <SignQuiz images={signQuiz.signs} programmeId={programmeId} lessonId={lessonId} done={done}>
             {lessonContent}
           </SignQuiz>
         ) : (

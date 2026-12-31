@@ -68,6 +68,11 @@ hostname belongs to, so local setup creates both.
    system admins to set up an authenticator app at first sign-in; development
    skips that step.
 
+   `npm run start` warns that it does not support `output: "standalone"`. It
+   still works for checking a build locally, where the branch connection
+   strings are read from `.tenancy`; a deployment runs the standalone
+   `server.js` instead, as the `Dockerfile` does.
+
 ## Deployment
 
 Production runs on AWS: a container on **ECS Fargate** behind an **Application
@@ -432,7 +437,7 @@ the subject page numbers them automatically.
 Syllabus defaults are per subject (`SUBJECT_SYLLABUS`), falling back to a
 per-stream default. Without that, Bahasa Melayu listed English-language topics,
 because both are in the LANGUAGE stream. `npx tsx scripts/backfill-syllabus.ts
---force` rewrites existing rows when that content changes.
+--branch main --force` rewrites existing rows when that content changes.
 
 ### Bounded lists
 

@@ -10,7 +10,14 @@ import { ActionButton } from "@/components/feature/ActionForm";
 import { markLessonComplete } from "@/services/actions/programmes";
 import { cn } from "@/lib/cn";
 import { SIGN_QUIZ_TRACK, useQuizMusic } from "@/lib/useQuizMusic";
-import { buildQuestions, type QuizDifficulty, type QuizSign, type SignQuestion } from "@/lib/signQuizQuestions";
+import {
+  buildQuestions,
+  isSignQuizPassed,
+  type QuizDifficulty,
+  type QuizSign,
+  type SignPick,
+  type SignQuestion,
+} from "@/lib/signQuizQuestions";
 
 const SECONDS_PER_QUESTION = 15;
 const COUNTDOWN_FROM = 3;
@@ -49,6 +56,7 @@ export function SignQuiz({
   const [picked, setPicked] = useState<number | null>(null);
   const [timedOut, setTimedOut] = useState(false);
   const [correctCount, setCorrectCount] = useState(0);
+  const [picks, setPicks] = useState<SignPick[]>([]);
   const [secondsLeft, setSecondsLeft] = useState(SECONDS_PER_QUESTION);
   const questionStartedAt = useRef(0);
   const topRef = useRef<HTMLDivElement>(null);
@@ -115,6 +123,7 @@ export function SignQuiz({
     setPicked(null);
     setTimedOut(false);
     setCorrectCount(0);
+    setPicks([]);
     setCountdown(COUNTDOWN_FROM);
     setPhase("countdown");
     topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -123,6 +132,7 @@ export function SignQuiz({
   function choose(index: number) {
     if (answered || !question) return;
     setPicked(index);
+    setPicks((made) => [...made, { src: question.image.src, answer: question.options[index] }]);
     if (index === question.correctIndex) {
       setCorrectCount((count) => count + 1);
       playCorrect();
@@ -217,7 +227,7 @@ export function SignQuiz({
   if (phase === "result") {
     const total = questions.length;
     const percent = Math.round((correctCount / total) * 100);
-    const passed = correctCount * 2 > total;
+    const passed = isSignQuizPassed(correctCount, total);
     return (
       <div ref={topRef} className="flex flex-col items-center gap-6 pt-28 pb-10 text-center">
         <p className="text-sm font-medium tracking-wide text-secondary uppercase">Quiz finished</p>
@@ -238,7 +248,7 @@ export function SignQuiz({
           {passed && !done && (
             <ActionButton
               action={markLessonComplete}
-              fields={{ programmeId, lessonId }}
+              fields={{ programmeId, lessonId, picks: JSON.stringify(picks) }}
               label="Mark Complete"
               icon="check"
               variant="success"
@@ -285,6 +295,7 @@ export function SignQuiz({
           onAnimationEnd={() => {
             if (picked !== null) return;
             setTimedOut(true);
+            setPicks((made) => [...made, { src: question.image.src, answer: null }]);
             playWrong();
           }}
         />

@@ -709,13 +709,14 @@ Roughly in priority order.
 
    Backup/restore now has a real procedure: `scripts/backup-db.sh` (a
    `pg_dump`, custom format) and `scripts/restore-db.sh` (with a
-   confirmation prompt, meant for a scratch database). Run the restore
-   drill below and record the date here — an untested restore is an
-   unverified assumption, not a backup plan:
+   confirmation prompt, meant for a scratch branch). Both work on one named
+   branch. Provision a scratch branch, run the restore drill below and record
+   the date here — an untested restore is an unverified assumption, not a
+   backup plan:
 
    ```bash
-   npm run db:backup                                    # writes ./backups/tuition-system-<timestamp>.dump
-   DATABASE_URL=<a scratch db url> npm run db:restore -- backups/tuition-system-<timestamp>.dump
+   npm run db:backup -- --branch main                   # writes ./backups/main-<timestamp>.dump
+   npm run db:restore -- --branch <scratch branch> backups/main-<timestamp>.dump
    ```
 
    Last restore drill: 19 August 2026 — row counts (`invoice`, `mc_application`,

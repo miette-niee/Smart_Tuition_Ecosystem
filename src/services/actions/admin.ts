@@ -30,6 +30,7 @@ import {
 } from "@/models/validation/schemas";
 import { accountApproved } from "@/services/notifications/alerts";
 import { syncClassGroupMembership } from "@/services/messaging/classGroups";
+import { countActiveSeats, lockFreeSeats } from "@/services/enrolmentSeats";
 import { fail, firstErrors, guarded, ok, type ActionResult } from "./result";
 
 export async function setUserStatus(
@@ -664,6 +665,7 @@ export async function adminSetEnrolment(
         where: { studentId, courseOfferingId },
         data: { status: "DROPPED" },
       });
+      await syncClassGroupMembership(courseOfferingId);
       revalidatePath("/", "layout");
       return ok("Student removed from the class.");
     }
@@ -672,11 +674,14 @@ export async function adminSetEnrolment(
       where: { studentId, courseOfferingId },
       orderBy: { enrolledAt: "desc" },
     });
-    if (existing) {
-      await prisma.enrolment.update({ where: { id: existing.id }, data: { status: "ACTIVE" } });
-    } else {
-      await prisma.enrolment.create({ data: { studentId, courseOfferingId } });
-    }
+    await prisma.$transaction(async (tx) => {
+      await lockFreeSeats(tx, courseOfferingId);
+      if (existing) {
+        await tx.enrolment.update({ where: { id: existing.id }, data: { status: "ACTIVE" } });
+      } else {
+        await tx.enrolment.create({ data: { studentId, courseOfferingId } });
+      }
+    });
 
     await syncClassGroupMembership(courseOfferingId);
 
@@ -712,7 +717,6 @@ export async function adminEnrolStudents(
         subject: {
           select: { name: true, gradeLevelId: true },
         },
-        _count: { select: { enrolments: { where: { status: "ACTIVE" } } } },
       },
     });
     if (!offering) return fail("That class no longer exists.");
@@ -738,7 +742,8 @@ export async function adminEnrolStudents(
     });
     const existingByStudent = new Map(existingRows.map((row) => [row.studentId, row]));
 
-    await prisma.$transaction(async (tx) => {
+    const after = await prisma.$transaction(async (tx) => {
+      await lockFreeSeats(tx, courseOfferingId);
       for (const student of eligible) {
         const existing = existingByStudent.get(student.id);
         if (existing) {
@@ -747,11 +752,11 @@ export async function adminEnrolStudents(
           await tx.enrolment.create({ data: { studentId: student.id, courseOfferingId } });
         }
       }
+      return countActiveSeats(tx, courseOfferingId);
     });
 
     await syncClassGroupMembership(courseOfferingId);
 
-    const after = offering._count.enrolments + eligible.length;
     const over = after - offering.capacity;
 
     revalidatePath("/", "layout");

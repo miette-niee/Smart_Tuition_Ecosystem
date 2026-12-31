@@ -1,6 +1,6 @@
 import PizZip from "pizzip";
 import Docxtemplater from "docxtemplater";
-import { humanise, monthLabel, titleCase } from "@/lib/format";
+import { formatDateLong, humanise, monthLabel, titleCase } from "@/lib/format";
 import { formatAmount } from "@/lib/numbers";
 
 interface InvoiceTemplateLine {
@@ -66,10 +66,6 @@ export function fillInvoiceTemplate(templateBytes: Buffer, data: InvoiceTemplate
   }
 
   return doc.getZip().generate({ type: "nodebuffer" });
-}
-
-function formatDateLong(date: Date): string {
-  return date.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 }
 
 export function buildInvoiceTemplateData(input: {

@@ -32,7 +32,10 @@ function form(studentIds: string[]) {
 }
 
 function offering(overrides: Partial<typeof OFFERING> = {}) {
-  db.courseOffering.findUnique.mockResolvedValue({ ...OFFERING, ...overrides });
+  const { capacity, _count } = { ...OFFERING, ...overrides };
+  db.courseOffering.findUnique.mockResolvedValue(OFFERING);
+  vi.mocked(prisma.$queryRaw).mockResolvedValue([{ capacity }]);
+  db.enrolment.count.mockResolvedValue(_count.enrolments);
 }
 
 function enrolments(rows: { id: string; studentId: string; status: string }[]) {
@@ -141,6 +144,17 @@ describe("inviteStudentsToClass", () => {
     expect(result).toEqual({ ok: true, message: "Invited 3 students." });
     expect(db.enrolment.createMany.mock.calls[0][0].data).toHaveLength(3);
     expect(syncClassGroupMembership).not.toHaveBeenCalled();
+  });
+
+  it("does not turn an active student back into an invitee", async () => {
+    offering();
+    enrolments([{ id: "e1", studentId: "s1", status: "ACTIVE" }]);
+    clashes([]);
+
+    const result = await inviteStudentsToClass(null, form(["s1", "s2"]));
+
+    expect(result).toEqual({ ok: true, message: "Invited 1 student." });
+    expect(db.enrolment.updateMany.mock.calls[0][0].where).toEqual({ id: { in: [] } });
   });
 
   it("does not invite into a class that is already full", async () => {

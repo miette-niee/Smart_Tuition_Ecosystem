@@ -1,6 +1,6 @@
 import PizZip from "pizzip";
 import Docxtemplater from "docxtemplater";
-import { humanise, monthLabel } from "@/lib/format";
+import { formatDateLong, humanise, monthLabel } from "@/lib/format";
 import { formatAmount } from "@/lib/numbers";
 
 interface PayslipTemplateData {
@@ -70,10 +70,6 @@ export function fillPayslipTemplate(templateBytes: Buffer, data: PayslipTemplate
   }
 
   return doc.getZip().generate({ type: "nodebuffer" });
-}
-
-function formatDateLong(date: Date): string {
-  return date.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 }
 
 export function buildPayslipTemplateData(input: {

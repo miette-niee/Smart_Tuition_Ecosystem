@@ -6,6 +6,7 @@ import { prisma } from "@/models/db/prisma";
 import { requireRoleForAction } from "@/middleware/auth/guards";
 import { resolveStudentId } from "./enrolment";
 import { classChangeDecided } from "@/services/notifications/alerts";
+import { lockFreeSeats } from "@/services/enrolmentSeats";
 import { syncClassGroupMembership } from "@/services/messaging/classGroups";
 import { fail, guarded, ok, type ActionResult } from "./result";
 
@@ -134,9 +135,8 @@ export async function reviewClassChange(
 
     const to = detail.toCourseOffering;
 
-    if (to._count.enrolments >= to.capacity) {
-      return fail(`${to.subject.name} is now full at that time. Ask the student to pick another slot.`);
-    }
+    const fullMessage = `${to.subject.name} is now full at that time. Ask the student to pick another slot.`;
+    if (to._count.enrolments >= to.capacity) return fail(fullMessage);
 
     const clash = await prisma.enrolment.findFirst({
       where: {
@@ -169,7 +169,8 @@ export async function reviewClassChange(
     ]);
     if (!fromRow) return fail("That enrolment no longer exists.");
 
-    await prisma.$transaction(async (tx) => {
+    const moved = await prisma.$transaction(async (tx) => {
+      if ((await lockFreeSeats(tx, detail.toCourseOfferingId)) <= 0) return false;
       await tx.enrolment.update({
         where: { id: fromRow.id },
         data: {
@@ -192,7 +193,9 @@ export async function reviewClassChange(
         where: { id },
         data: { status: "APPROVED", reviewedById: admin.id, reviewedAt: new Date() },
       });
+      return true;
     });
+    if (!moved) return fail(fullMessage);
 
     await syncClassGroupMembership(detail.fromCourseOfferingId);
     await syncClassGroupMembership(detail.toCourseOfferingId);

@@ -1,5 +1,10 @@
 import { ProgrammeCategory } from "@prisma/client";
 import { prisma } from "@/models/db/prisma";
+import { signQuizEntryFor } from "@/content/sign-quiz";
+import { SIGN_FINAL_TEST } from "@/content/sign-quiz/final-test";
+import type { QuizSign } from "@/lib/signQuizQuestions";
+
+const MIN_SIGN_QUIZ_IMAGES = 2;
 
 export async function listProgrammes(category?: ProgrammeCategory) {
   return prisma.programme.findMany({
@@ -167,7 +172,7 @@ export async function getProgrammeForEditing(programmeId: string) {
   });
 }
 
-export async function getProgrammeLessonImages(programmeId: string, excludeLessonId: string) {
+async function getProgrammeLessonImages(programmeId: string, excludeLessonId: string) {
   const lessons = await prisma.programmeLesson.findMany({
     where: { id: { not: excludeLessonId }, status: "PUBLISHED", module: { level: { programmeId } } },
     select: { images: true },
@@ -180,4 +185,22 @@ export async function getProgrammeLessonImages(programmeId: string, excludeLesso
     }
   }
   return [...bySrc.values()];
+}
+
+export async function getSignQuiz(
+  programmeId: string,
+  lesson: { id: string; title: string; images: unknown; assessments: unknown[] },
+): Promise<{ signs: QuizSign[]; questionLimit?: number } | null> {
+  if (lesson.title === SIGN_FINAL_TEST.lessonTitle) {
+    const signs = (await getProgrammeLessonImages(programmeId, lesson.id)).flatMap((image) => {
+      const entry = signQuizEntryFor(image.src);
+      return entry ? [{ ...image, ...entry }] : [];
+    });
+    if (signs.length >= MIN_SIGN_QUIZ_IMAGES) {
+      return { signs, questionLimit: SIGN_FINAL_TEST.questionCount };
+    }
+  }
+  if (lesson.assessments.length > 0 || !Array.isArray(lesson.images)) return null;
+  const signs = (lesson.images as QuizSign[]).map((image) => ({ ...image, ...signQuizEntryFor(image.src) }));
+  return signs.length >= MIN_SIGN_QUIZ_IMAGES ? { signs } : null;
 }

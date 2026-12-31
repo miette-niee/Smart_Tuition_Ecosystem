@@ -140,6 +140,23 @@ function oneSignPerAnswer(signs: QuizSign[]): QuizSign[] {
   return [...byAnswer.values()].map((variants) => shuffle(variants)[0]);
 }
 
+export interface SignPick {
+  src: string;
+  answer: string | null;
+}
+
+export function isSignQuizPassed(correctCount: number, total: number): boolean {
+  return correctCount * 2 > total;
+}
+
+export function passesSignQuiz(signs: QuizSign[], picks: SignPick[], limit?: number): boolean {
+  const answers = new Map(signs.map((sign) => [sign.src, answerOf(sign)]));
+  const total = Math.min(new Set(answers.values()).size, limit ?? Infinity);
+  const asked = new Set(picks.map((pick) => answers.get(pick.src)));
+  if (asked.has(undefined) || asked.size !== picks.length || picks.length !== total) return false;
+  return isSignQuizPassed(picks.filter((pick) => pick.answer === answers.get(pick.src)).length, total);
+}
+
 export function buildQuestions(
   signs: QuizSign[],
   difficulty: QuizDifficulty,

@@ -2,12 +2,12 @@
 # Security audit F7: there was no backup procedure anywhere in this repo —
 # only an assumption that whatever hosts Postgres in production backs it up
 # automatically. This script is the concrete piece of that story that
-# belongs in the repo: a nightly-cronnable dump, kept separate from the
-# primary database so the event that destroys production data doesn't also
-# destroy its backup.
+# belongs in the repo: a nightly-cronnable dump of one branch, kept separate
+# from the primary database so the event that destroys production data
+# doesn't also destroy its backup.
 #
-# Usage:
-#   DATABASE_URL=postgresql://... ./scripts/backup-db.sh [output-dir]
+# Usage, from the repo root:
+#   bash scripts/backup-db.sh --branch <slug> [output-dir]
 #
 # Requires `pg_dump` (same major version as the server, or newer) on PATH.
 # Writes a timestamped, custom-format dump — restore with restore-db.sh or
@@ -16,23 +16,21 @@
 # replaying the whole file.
 set -euo pipefail
 
-if [ -z "${DATABASE_URL:-}" ]; then
-  echo "DATABASE_URL is not set." >&2
+if [ "${1:-}" != "--branch" ] || [ -z "${2:-}" ]; then
+  echo "Usage: bash scripts/backup-db.sh --branch <slug> [output-dir]" >&2
   exit 1
 fi
 
-# Prisma's own connection strings carry a `?schema=public` query param that
-# libpq (and so pg_dump) doesn't understand — strip it rather than asking
-# whoever runs this to hand-edit their DATABASE_URL first.
-PG_URL="${DATABASE_URL%%\?*}"
+BRANCH="$2"
+PG_URL="$(npx tsx scripts/lib/branch-url.ts "$BRANCH")"
 
-OUT_DIR="${1:-./backups}"
+OUT_DIR="${3:-./backups}"
 mkdir -p "$OUT_DIR"
 
 TIMESTAMP="$(date -u +%Y%m%dT%H%M%SZ)"
-OUT_FILE="$OUT_DIR/tuition-system-${TIMESTAMP}.dump"
+OUT_FILE="$OUT_DIR/${BRANCH}-${TIMESTAMP}.dump"
 
-echo "Backing up to ${OUT_FILE} ..."
+echo "Backing up branch ${BRANCH} to ${OUT_FILE} ..."
 pg_dump --dbname="$PG_URL" --format=custom --file="$OUT_FILE"
 echo "Done: $(du -h "$OUT_FILE" | cut -f1) written."
 

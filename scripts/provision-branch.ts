@@ -176,24 +176,26 @@ async function main() {
 
     await logStep(controlPlane, branch.id, "store_secrets", async () => {
       if ((process.env.TENANCY_SECRET_SOURCE ?? "file") === "aws") {
-        const { SecretsManagerClient, CreateSecretCommand } = await import(
-          "@aws-sdk/client-secrets-manager"
-        );
+        const {
+          SecretsManagerClient,
+          CreateSecretCommand,
+          PutSecretValueCommand,
+          ResourceExistsException,
+        } = await import("@aws-sdk/client-secrets-manager");
         const sm = new SecretsManagerClient({});
+        const saveSecret = async (name: string, url: string) => {
+          const SecretString = JSON.stringify({ url });
+          try {
+            await sm.send(new CreateSecretCommand({ Name: name, SecretString }));
+          } catch (error) {
+            if (!(error instanceof ResourceExistsException)) throw error;
+            await sm.send(new PutSecretValueCommand({ SecretId: name, SecretString }));
+          }
+        };
         const pooledArn = `tuition/branches/${args.branchSlug}/pooled`;
         const directArn = `tuition/branches/${args.branchSlug}/direct`;
-        await sm.send(
-          new CreateSecretCommand({
-            Name: pooledArn,
-            SecretString: JSON.stringify({ url: pooledUrl.toString() }),
-          }),
-        );
-        await sm.send(
-          new CreateSecretCommand({
-            Name: directArn,
-            SecretString: JSON.stringify({ url: directUrl.toString() }),
-          }),
-        );
+        await saveSecret(pooledArn, pooledUrl.toString());
+        await saveSecret(directArn, directUrl.toString());
         await controlPlane.branch.update({
           where: { id: branch.id },
           data: { dbPooledSecretArn: pooledArn, dbDirectSecretArn: directArn },
@@ -235,15 +237,15 @@ async function main() {
       await logStep(controlPlane, branch.id, "seed_first_admin", async () => {
         execFileSync(
           NODE,
-          [binOf("tsx"), "scripts/seed-system-admin.ts", args.adminEmail!, args.adminName ?? ""],
-          {
-            env: {
-              ...process.env,
-              DATABASE_URL: directUrl.toString(),
-              DIRECT_URL: directUrl.toString(),
-            },
-            stdio: "inherit",
-          },
+          [
+            binOf("tsx"),
+            "scripts/seed-system-admin.ts",
+            args.adminEmail!,
+            args.adminName ?? "",
+            "--branch",
+            args.branchSlug,
+          ],
+          { stdio: "inherit" },
         );
       });
     }

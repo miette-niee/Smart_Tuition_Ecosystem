@@ -11,22 +11,30 @@ Substitute your own throughout.
 
 ---
 
-## 1. Build and push the image
+## 1. Build and push the images
 
 `next.config.ts` sets `output: "standalone"`, so the build emits a
 self-contained `server.js` with only the `node_modules` it actually imports.
 The `Dockerfile` copies that, not the whole tree.
 
+There are two images from the one `Dockerfile`: `tuition` serves requests, and
+`tuition-migrator` (`--target migrator`) carries the Prisma CLI, `tsx` and
+`scripts/` for one-off database tasks. The serving image has none of those.
+
 ```bash
 aws ecr create-repository --repository-name tuition --region ap-southeast-1
+aws ecr create-repository --repository-name tuition-migrator --region ap-southeast-1
 
 aws ecr get-login-password --region ap-southeast-1 \
   | docker login --username AWS --password-stdin \
       $ACCOUNT.dkr.ecr.ap-southeast-1.amazonaws.com
 
-docker build -t tuition .
-docker tag tuition:latest $ACCOUNT.dkr.ecr.ap-southeast-1.amazonaws.com/tuition:$(git rev-parse --short HEAD)
-docker push $ACCOUNT.dkr.ecr.ap-southeast-1.amazonaws.com/tuition:$(git rev-parse --short HEAD)
+REGISTRY=$ACCOUNT.dkr.ecr.ap-southeast-1.amazonaws.com
+SHA=$(git rev-parse --short HEAD)
+docker build -t $REGISTRY/tuition:$SHA .
+docker build --target migrator -t $REGISTRY/tuition-migrator:$SHA .
+docker push $REGISTRY/tuition:$SHA
+docker push $REGISTRY/tuition-migrator:$SHA
 ```
 
 Tag with the commit SHA rather than `latest`. A task definition pointing at
@@ -76,6 +84,16 @@ Two kinds of database:
 The control plane stores only **Secrets Manager ARNs**, never connection
 strings, so compromising it does not hand over any branch's credentials.
 
+The commands in this section and in "Migrations" need the repo's scripts and
+the Prisma CLI, so run them as one-off ECS tasks on the **`tuition-migrator`**
+image, inside the VPC, by overriding the container's command. Register a
+`tuition-migrate` task definition for it: a container named `migrator`, with
+the control-plane connection strings, `TENANCY_SECRET_SOURCE=aws` and
+`AWS_REGION`, and a task role that can read `tuition/branches/*` secrets.
+Provisioning also needs `CLUSTER_ADMIN_DATABASE_URL` and
+`secretsmanager:CreateSecret` / `PutSecretValue` on that path, so give it its
+own task definition and role rather than widening this one.
+
 Create the control-plane database once and migrate it:
 
 ```bash
@@ -107,26 +125,33 @@ or the request's Host header.
 
 With a database per branch, `prisma migrate deploy` once is not a rollout —
 it has to run against every branch database. Run this as a one-off ECS task
-on the new image, *before* the new version starts serving:
+on the new `tuition-migrator` image, *before* the new version starts serving.
+Migrating every branch is that image's default command:
 
 ```bash
 aws ecs run-task \
   --cluster tuition \
   --task-definition tuition-migrate \
   --launch-type FARGATE \
-  --network-configuration "awsvpcConfiguration={subnets=[$PRIVATE_SUBNETS],securityGroups=[$APP_SG]}" \
-  --overrides '{"containerOverrides":[{"name":"app","command":["npx","tsx","scripts/migrate-all-branches.ts"]}]}'
+  --network-configuration "awsvpcConfiguration={subnets=[$PRIVATE_SUBNETS],securityGroups=[$APP_SG]}"
+```
+
+To run anything else, such as a dry run, add an override:
+
+```bash
+  --overrides '{"containerOverrides":[{"name":"migrator","command":["npx","tsx","scripts/migrate-all-branches.ts","--dry-run"]}]}'
 ```
 
 `scripts/migrate-all-branches.ts` fans `migrate deploy` out over every
 ACTIVE branch, records each attempt as a `BranchMigrationRun` row, and exits
 non-zero if any branch failed — so a partial rollout fails the deploy rather
 than shipping code against databases that never got the schema. Use
-`--dry-run` to see what is pending without changing anything, and
+`--dry-run` to see what is pending without changing anything (it also exits
+non-zero if a branch cannot be reached), and
 `--only <slug>,<slug>` to retry specific branches.
 
-The control plane has its own migration lineage; apply it in the same step
-when it has changed:
+The control plane has its own migration lineage; apply it from the same image,
+before the branches, when it has changed:
 
 ```bash
 npx prisma migrate deploy --schema=prisma-control-plane/schema.prisma
@@ -355,14 +380,19 @@ Both are worth checking at every tenfold growth in branch count, not once.
 | Uploads | S3 versioning | Restore a previous object version |
 | Code | Git + SHA-tagged images | Redeploy the previous task definition revision |
 
-RDS point-in-time recovery restores to a *new* instance; you then repoint
-`DATABASE_URL`. It does not overwrite the running database, which is what
-makes it safe to reach for.
+RDS point-in-time recovery restores to a *new* instance; you then repoint the
+control-plane connection strings and each branch's pooled and direct secrets.
+It does not overwrite the running database, which is what makes it safe to
+reach for.
 
-If you want a nightly logical dump on top of PITR, run `scripts/backup-db.sh`
-as a scheduled ECS task (EventBridge Scheduler, `0 16 * * *` UTC = midnight
-MYT) writing to a separate S3 bucket with a lifecycle rule to Glacier. Nothing
-currently schedules it.
+`scripts/backup-db.sh --branch <slug> [output-dir]` dumps one branch, and
+`scripts/restore-db.sh --branch <slug> <dump>` restores into one; both run on
+the `tuition-migrator` image, with an output directory such as `/tmp`. If you
+want a nightly logical dump on top of PITR, schedule one run per branch
+(EventBridge Scheduler, `0 16 * * *` UTC = midnight MYT) and copy each dump to
+a separate S3 bucket with a lifecycle rule to Glacier. Neither the schedule nor
+the copy exists yet, and the image has no AWS CLI, so a dump left in the task
+is lost when it stops.
 
 ---
 
@@ -377,10 +407,11 @@ storage and CPU, and ECS running-task count below desired.
 ## Deploy checklist
 
 1. `npx tsc --noEmit && npx vitest run && npm run lint`
-2. Build, tag with the commit SHA, push to ECR
-3. `npx tsx scripts/migrate-all-branches.ts --dry-run` — confirm what is
-   pending, and that every branch is reachable, before changing anything
-4. Run `scripts/migrate-all-branches.ts` as a one-off task (plus
+2. Build both images, tag with the commit SHA, push to ECR
+3. Register a `tuition-migrate` revision on the new `tuition-migrator` image
+   and run it with `--dry-run` — confirm what is pending, and that every branch
+   is reachable, before changing anything
+4. Run the `tuition-migrate` task (first with
    `prisma migrate deploy --schema=prisma-control-plane/schema.prisma` if the
    control-plane schema changed). It exits non-zero if any branch failed —
    stop here if it does, rather than shipping code against a database that

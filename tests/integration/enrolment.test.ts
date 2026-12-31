@@ -30,6 +30,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(auth).mockResolvedValue({ user: sessionUser("STUDENT") } as never);
   db.studentProfile.findUnique.mockResolvedValue({ id: "student-1" });
+  vi.mocked(prisma.$queryRaw).mockResolvedValue([{ capacity: 15 }]);
+  db.enrolment.count.mockResolvedValue(3);
 });
 
 describe("enrolInCourse", () => {
@@ -56,6 +58,21 @@ describe("enrolInCourse", () => {
 
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toContain("full");
+    expect(db.enrolment.create).not.toHaveBeenCalled();
+  });
+
+  it("refuses when another request took the last place after the first check", async () => {
+    db.courseOffering.findUnique.mockResolvedValue(OFFERING);
+    db.enrolment.findFirst.mockResolvedValue(null);
+    db.enrolment.count.mockResolvedValue(15);
+
+    const result = await enrolInCourse(null, form({ courseOfferingId: "off-1" }));
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toContain("full");
+    expect(vi.mocked(prisma.$queryRaw).mock.invocationCallOrder[0]).toBeLessThan(
+      db.enrolment.count.mock.invocationCallOrder[0],
+    );
     expect(db.enrolment.create).not.toHaveBeenCalled();
   });
 

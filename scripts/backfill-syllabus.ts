@@ -1,4 +1,4 @@
-import { connectToBranch } from "./lib/branchDatabase";
+import { branchArg, requireBranch } from "./lib/branchDatabase";
 import { buildSubjects, syllabusFor, type Stream } from "../prisma/seed-data";
 
 let disconnect: (() => Promise<void>) | undefined;
@@ -10,7 +10,7 @@ const streamByName = new Map<string, Stream>(
 const FORCE = process.argv.includes("--force");
 
 async function main() {
-  const { prisma, source } = await connectToBranch();
+  const { prisma, source } = await requireBranch(branchArg());
   disconnect = () => prisma.$disconnect();
   console.log(`Updating ${source}.`);
 

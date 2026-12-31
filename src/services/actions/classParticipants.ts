@@ -14,6 +14,7 @@ import {
   inviteAnswered,
   removedFromClass,
 } from "@/services/notifications/alerts";
+import { lockFreeSeats } from "@/services/enrolmentSeats";
 import { syncClassGroupMembership } from "@/services/messaging/classGroups";
 import { fail, guarded, ok, type ActionResult } from "./result";
 
@@ -79,11 +80,9 @@ async function enrolSelectedStudents(
   const offering = await prisma.courseOffering.findUnique({
     where: { id: courseOfferingId },
     select: {
-      capacity: true,
       dayOfWeek: true,
       startTime: true,
       endTime: true,
-      _count: { select: { enrolments: { where: { status: "ACTIVE" } } } },
     },
   });
   if (!offering) return fail("That class no longer exists.");
@@ -115,40 +114,43 @@ async function enrolSelectedStudents(
   }
   const clashing = new Set(clashes.map((clash) => clash.studentId));
 
-  const toUpdate: string[] = [];
-  const toCreate: string[] = [];
-  let activeSeatsTaken = offering._count.enrolments;
-
-  for (const studentId of studentIds) {
-    if (clashing.has(studentId)) continue;
-
-    const existing = latest.get(studentId);
-    const takesASeat = status === "ACTIVE" && existing?.status !== "ACTIVE";
-    if (activeSeatsTaken >= offering.capacity) continue;
-    if (takesASeat) activeSeatsTaken += 1;
-
-    if (existing) toUpdate.push(existing.id);
-    else toCreate.push(studentId);
-  }
-
-  const changed = toUpdate.length + toCreate.length;
-  if (changed === 0) {
-    return fail(
-      `Nobody could be ${wording.past.toLowerCase()} — check capacity and timetable clashes.`,
-    );
-  }
+  const candidates = studentIds.filter(
+    (studentId) =>
+      !clashing.has(studentId) && !(status === "INVITED" && latest.get(studentId)?.status === "ACTIVE"),
+  );
+  const nobodyLeft = fail(
+    `Nobody could be ${wording.past.toLowerCase()} — check capacity and timetable clashes.`,
+  );
+  if (candidates.length === 0) return nobodyLeft;
 
   const data =
     status === "ACTIVE"
       ? { status, enrolledAt: new Date() }
       : { status };
 
-  await prisma.$transaction(async (tx) => {
-    await tx.enrolment.updateMany({ where: { id: { in: toUpdate } }, data });
-    await tx.enrolment.createMany({
-      data: toCreate.map((studentId) => ({ studentId, courseOfferingId, status })),
-    });
+  const changed = await prisma.$transaction(async (tx) => {
+    let freeSeats = await lockFreeSeats(tx, courseOfferingId);
+    const toUpdate: string[] = [];
+    const toCreate: string[] = [];
+
+    for (const studentId of candidates) {
+      if (freeSeats <= 0) break;
+      const existing = latest.get(studentId);
+      if (status === "ACTIVE" && existing?.status !== "ACTIVE") freeSeats -= 1;
+
+      if (existing) toUpdate.push(existing.id);
+      else toCreate.push(studentId);
+    }
+
+    if (toUpdate.length + toCreate.length > 0) {
+      await tx.enrolment.updateMany({ where: { id: { in: toUpdate } }, data });
+      await tx.enrolment.createMany({
+        data: toCreate.map((studentId) => ({ studentId, courseOfferingId, status })),
+      });
+    }
+    return toUpdate.length + toCreate.length;
   });
+  if (changed === 0) return nobodyLeft;
 
   if (status === "ACTIVE") await syncClassGroupMembership(courseOfferingId);
 
@@ -344,13 +346,18 @@ export async function acceptClassInvite(
     const denied = await checkCapacityAndClash(courseOfferingId, studentId);
     if (denied) return denied;
 
-    await prisma.enrolment.update({
-      where: { id: invite.id },
-      data: { status: "ACTIVE", enrolledAt: new Date() },
+    const offering = invite.courseOffering;
+    const joined = await prisma.$transaction(async (tx) => {
+      if ((await lockFreeSeats(tx, courseOfferingId)) <= 0) return false;
+      await tx.enrolment.update({
+        where: { id: invite.id },
+        data: { status: "ACTIVE", enrolledAt: new Date() },
+      });
+      return true;
     });
+    if (!joined) return fail(`${offering.subject.name} is full (${offering.capacity} places).`);
 
     await syncClassGroupMembership(courseOfferingId);
-    const offering = invite.courseOffering;
     await enrolledInClass(studentId, {
       subject: offering.subject.name,
       when: `${DAY_NAMES[offering.dayOfWeek]} ${formatTimeRange(offering.startTime, offering.endTime)}`,
