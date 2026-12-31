@@ -1,0 +1,2602 @@
+// Tuition Management System — Section 6.1 of the build spec, expanded.
+//
+// Conventions:
+//   * Prisma model/field names stay PascalCase/camelCase for TypeScript.
+//   * @@map/@map give Postgres snake_case, so raw SQL and pgAdmin need no quoting.
+//   * Primary keys are UUID v7 (native uuid, time-sortable — new rows land at the
+//     index tail instead of fragmenting it like v4).
+//   * Values an admin should be able to edit live in lookup tables; values the
+//     application branches on stay enums so TypeScript can check them.
+//
+// Single tuition center: deliberately no branch_id (Section 8, confirmed).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+/**
+ * ------------------------------------------------------------------
+ */
+/**
+ * Enums — the application branches on these
+ */
+/**
+ * ------------------------------------------------------------------
+ */
+
+enum Role {
+  STUDENT
+  TUTOR
+  ADMIN
+  PARENT
+  DRIVER
+  /// Controls system-wide configuration (Settings, Page Content, Users) —
+  /// not front-desk operations (Fees, MC Approvals, Enrolments, etc.),
+  /// which stay Admin's. See Section 6.2.7 in guards.ts.
+  SYSTEM_ADMIN
+}
+
+enum UserStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+}
+
+enum SessionStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+}
+
+enum EnrolmentStatus {
+  ACTIVE
+  DROPPED
+  /// A tutor-sent invite the student hasn't responded to yet — never
+  /// counted by any of the existing `status: "ACTIVE"` filters, so it stays
+  /// invisible everywhere until the student accepts.
+  INVITED
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+  EXCUSED
+}
+
+/// The four kinds of pending admin-approval request a chat message can
+/// "ping" — see Message.pingType / AdminMessage.pingType.
+enum PingRequestType {
+  MC_APPLICATION
+  CLASS_CHANGE
+  REPLACEMENT_CLASS
+  SESSION_REPLACEMENT
+}
+
+enum RequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum InvoiceStatus {
+  UNPAID
+  PARTIAL
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
+enum ReservationStatus {
+  ACTIVE
+  CANCELLED
+}
+
+enum PickupDropType {
+  PICKUP
+  DROP
+  NO_SHOW
+}
+
+enum TutorEmploymentType {
+  PART_TIME
+  FULL_TIME
+}
+
+/**
+ * ------------------------------------------------------------------
+ */
+/**
+ * Lookup tables — admin-editable dropdown options
+ */
+/**
+ * ------------------------------------------------------------------
+ */
+
+model Gender {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  code      String   @unique
+  label     String
+  sortOrder Int      @default(0) @map("sort_order")
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  users User[]
+
+  @@map("gender")
+}
+
+model GradeLevel {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  code      String   @unique
+  label     String
+  sortOrder Int      @default(0) @map("sort_order")
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  students StudentProfile[]
+  subjects Subject[]
+
+  @@map("grade_level")
+}
+
+model RelationshipType {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  code      String   @unique
+  label     String
+  sortOrder Int      @default(0) @map("sort_order")
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  guardianLinks       ParentStudentLink[]
+  emergencyContactFor StudentProfile[]
+
+  @@map("relationship_type")
+}
+
+model PaymentMethod {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  code      String   @unique
+  label     String
+  sortOrder Int      @default(0) @map("sort_order")
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  payments Payment[]
+
+  @@map("payment_method")
+}
+
+/// Physical rooms the center has, each with a fixed seat count — admin-
+/// managed. `CourseOffering.room` stays free text (too many other reads
+/// across the app assume that), but the Edit Class form's Room dropdown is
+/// built from this list, and it's what a room-clash check validates against.
+model Room {
+  id       String @id @default(uuid(7)) @db.Uuid
+  name     String @unique
+  capacity Int
+
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("room")
+}
+
+model MCCategory {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  code      String   @unique
+  label     String
+  sortOrder Int      @default(0) @map("sort_order")
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  applications MCApplication[]
+
+  @@map("mc_category")
+}
+
+/**
+ * ------------------------------------------------------------------
+ */
+/**
+ * Identity
+ */
+/**
+ * ------------------------------------------------------------------
+ */
+
+/// One row per failed sign-in, keyed by either the attempted email or the
+/// caller's IP — never a successful one, so this table only ever holds what
+/// it needs to enforce a lockout window. A Postgres table rather than an
+/// in-memory counter deliberately: this app's serverless deployment target
+/// can run more than one instance, and only a shared store actually rate-
+/// limits across them.
+model LoginAttempt {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  identifier  String
+  attemptedAt DateTime @default(now()) @map("attempted_at")
+
+  @@index([identifier, attemptedAt])
+  @@map("login_attempt")
+}
+
+model User {
+  id           String  @id @default(uuid(7)) @db.Uuid
+  email        String  @unique
+  passwordHash String  @map("password_hash")
+  role         Role
+  name         String
+  phone        String?
+
+  /// Malaysian NRIC, digits only.
+  icNumber    String?   @unique @map("ic_number")
+  dateOfBirth DateTime? @map("date_of_birth") @db.Date
+  genderId    String?   @map("gender_id") @db.Uuid
+  gender      Gender?   @relation(fields: [genderId], references: [id])
+
+  addressLine1 String? @map("address_line1")
+  addressLine2 String? @map("address_line2")
+  city         String?
+  state        String?
+  postcode     String?
+  country      String?
+
+  avatarUrl       String?    @map("avatar_url")
+  status          UserStatus @default(PENDING)
+  emailVerifiedAt DateTime?  @map("email_verified_at")
+  lastLoginAt     DateTime?  @map("last_login_at")
+
+  /// Set whenever an admin hands the account a password directly (created
+  /// with a temporary one, or reset) — cleared the moment the holder picks
+  /// their own. proxy.ts gates every page behind this the same way it does
+  /// mfaVerified, so a temporary password is never mistaken for a permanent one.
+  mustChangePassword Boolean @default(false) @map("must_change_password")
+
+  /// AES-256-GCM encrypted (lib/auth/totp.ts), never stored or logged in
+  /// plain text. Present before totpEnabledAt is set means an enrollment
+  /// was started but never confirmed with a valid code — harmless, the
+  /// next enrollment attempt just overwrites it.
+  totpSecret        String?   @map("totp_secret")
+  totpEnabledAt     DateTime? @map("totp_enabled_at")
+  /// One-time recovery codes, each bcrypt-hashed like a password and
+  /// removed from the array the moment it's redeemed.
+  totpRecoveryCodes String[]  @default([]) @map("totp_recovery_codes")
+
+  /// A personal reorder of that role's sidebar nav — a list of `href`s in
+  /// the order this user wants them, missing/unknown ones just fall back to
+  /// the role's own default order. Empty means "use the default order".
+  sidebarOrder String[] @default([]) @map("sidebar_order")
+
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  /// Soft delete — records are retained for audit, never hard-deleted.
+  deletedAt DateTime? @map("deleted_at")
+
+  studentProfile StudentProfile?
+  tutorProfile   TutorProfile?
+  parentProfile  ParentProfile?
+  driverProfile  DriverProfile?
+  adminProfile   AdminProfile?
+
+  emergencyContacts EmergencyContact[]
+
+  mcApplications              MCApplication[]                    @relation("MCApplicant")
+  mcReviewed                  MCApplication[]                    @relation("MCReviewer")
+  attendanceMarked            Attendance[]                       @relation("AttendanceMarkedBy")
+  pickupDropsMarked           PickupDropLog[]                    @relation("PickupDropMarkedBy")
+  replacementsAsked           ReplacementClassRequest[]          @relation("ReplacementRequester")
+  replacementsReviewed        ReplacementClassRequest[]          @relation("ReplacementReviewer")
+  classChangesReviewed        ClassChangeRequest[]               @relation("ClassChangeReviewer")
+  teachingRequestsReviewed    SubjectTeachingRequest[]           @relation("TeachingRequestReviewer")
+  messagesSent                Message[]                          @relation("MessageSender")
+  messagePins                 MessagePin[]
+  adminThread                 AdminThread?                       @relation("AdminThreadOtherUser")
+  adminMessagesSent           AdminMessage[]                     @relation("AdminMessageSender")
+  testResultsRecorded         TestResult[]                       @relation("TestResultRecorder")
+  testResultsSubmitted        TestResult[]                       @relation("TestResultSubmitter")
+  testResultsReviewed         TestResult[]                       @relation("TestResultReviewer")
+  invoicesCreated             Invoice[]                          @relation("InvoiceCreatedBy")
+  invoiceSchedulesCreated     InvoiceSchedule[]                  @relation("InvoiceScheduleCreatedBy")
+  paymentsRecorded            Payment[]                          @relation("PaymentRecordedBy")
+  invoiceRemindersLogged      InvoiceReminderLog[]               @relation("InvoiceReminderLoggedBy")
+  offeringsCreated            CourseOffering[]                   @relation("OfferingCreatedBy")
+  pageContentEdited           PageContent[]                      @relation("PageContentEditor")
+  leaveBalances               LeaveBalance[]
+  contentBlocksCreated        ContentBlock[]                     @relation("ContentBlockAuthor")
+  announcementsPosted         Announcement[]                     @relation("AnnouncementAuthor")
+  announcementsRead           AnnouncementRead[]
+  classPostsAuthored          ClassAnnouncement[]                @relation("ClassAnnouncementAuthor")
+  classPostComments           ClassAnnouncementComment[]         @relation("ClassAnnouncementCommentAuthor")
+  classPostCommentsDeleted    ClassAnnouncementComment[]         @relation("ClassAnnouncementCommentDeletedBy")
+  classPostReactions          ClassAnnouncementReaction[]
+  classCommentReactions       ClassAnnouncementCommentReaction[]
+  classPostPersonalPins       ClassAnnouncementPin[]
+  homeworkComments            HomeworkComment[]                  @relation("HomeworkCommentAuthor")
+  quizSubmissionComments      QuizSubmissionComment[]            @relation("QuizSubmissionCommentAuthor")
+  sessionReplacementsReviewed SessionReplacementRequest[]        @relation("SessionReplacementReviewer")
+  staffAttendance             StaffAttendance[]
+  liveQuizSessionsHosted      LiveQuizSession[]                  @relation("LiveQuizSessionHostedBy")
+  payslips                    Payslip[]
+  payslipsGenerated           Payslip[]                          @relation("PayslipGeneratedBy")
+  claims                      Claim[]                            @relation("ClaimApplicant")
+  claimsReviewed              Claim[]                            @relation("ClaimReviewer")
+  appReports                  AppReport[]
+
+  @@index([role, status])
+  @@index([deletedAt])
+  /// Supports ordering and prefix search on the student/user tables.
+  @@index([name])
+  @@map("user")
+}
+
+model StudentProfile {
+  id     String @id @default(uuid(7)) @db.Uuid
+  userId String @unique @map("user_id") @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  gradeLevelId String     @map("grade_level_id") @db.Uuid
+  gradeLevel   GradeLevel @relation(fields: [gradeLevelId], references: [id])
+
+  school         String?
+  previousSchool String?  @map("previous_school")
+  enrolledOn     DateTime @default(now()) @map("enrolled_on") @db.Date
+
+  emergencyContactName    String?           @map("emergency_contact_name")
+  emergencyPhone          String?           @map("emergency_phone")
+  /// Where invoices and notices go when the student has no email of their own.
+  emergencyEmail          String?           @map("emergency_email")
+  emergencyRelationshipId String?           @map("emergency_relationship_id") @db.Uuid
+  emergencyRelationship   RelationshipType? @relation(fields: [emergencyRelationshipId], references: [id])
+
+  medicalNotes         String? @map("medical_notes")
+  allergies            String?
+  /// e.g. "Presidential", "HTAR", "Columbia Hospital" — whoever to bill or
+  /// call in a medical emergency, alongside the hospital's own number below.
+  insuranceCompanyName String? @map("insurance_company_name")
+  hospitalPhone        String? @map("hospital_phone")
+
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  guardians                  ParentStudentLink[]
+  enrolments                 Enrolment[]
+  attendance                 Attendance[]
+  testResults                TestResult[]
+  submissions                QuizSubmission[]
+  liveQuizParticipants       LiveQuizParticipant[]
+  homework                   HomeworkSubmission[]
+  homeworkComments           HomeworkComment[]
+  invoices                   Invoice[]
+  invoiceSchedule            InvoiceSchedule?
+  reservations               TransportReservation[]
+  threads                    MessageThread[]
+  classChangeRequests        ClassChangeRequest[]
+  homeworkUnsubmitLogs       HomeworkUnsubmitLog[]
+  sessionReplacementRequests SessionReplacementRequest[]
+  tutorNotes                 TutorStudentNote[]
+
+  /// Backs the admin student directory's grade filter (`gradeLevel: { code }`).
+  @@index([gradeLevelId])
+  @@map("student_profile")
+}
+
+model TutorProfile {
+  id     String @id @default(uuid(7)) @db.Uuid
+  userId String @unique @map("user_id") @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  bio            String?
+  specialty      String?
+  qualification  String?
+  employmentType TutorEmploymentType? @map("employment_type")
+  hourlyRate     Decimal?             @map("hourly_rate") @db.Decimal(10, 2)
+  /// Basic monthly pay. Unpaid leave is deducted from this pro rata.
+  monthlySalary  Decimal?             @map("monthly_salary") @db.Decimal(10, 2)
+  joinedOn       DateTime             @default(now()) @map("joined_on") @db.Date
+
+  medicalNotes         String? @map("medical_notes")
+  allergies            String?
+  insuranceCompanyName String? @map("insurance_company_name")
+  hospitalPhone        String? @map("hospital_phone")
+
+  bankBeneficiaryName String? @map("bank_beneficiary_name")
+  bankName            String? @map("bank_name")
+  bankAccountNumber   String? @map("bank_account_number")
+  epfNumber           String? @map("epf_number")
+  socsoNumber         String? @map("socso_number")
+  tinNumber           String? @map("tin_number")
+
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  offerings        CourseOffering[]
+  threads          MessageThread[]
+  covering         MCCover[]                @relation("CoverTutor")
+  coverBids        MCCoverRequest[]         @relation("CoverApplicant")
+  subjects         TutorSubject[]
+  teachingRequests SubjectTeachingRequest[]
+  studentNotes     TutorStudentNote[]
+
+  @@map("tutor_profile")
+}
+
+/// A tutor's own running note on one of their students — two separate slots
+/// since what a tutor tells the student directly ("bring a calculator next
+/// week") often isn't what they'd tell the parent ("struggling with
+/// fractions, could use extra practice at home"). One row per (tutor,
+/// student): each of a student's tutors keeps their own note, so a Math
+/// tutor's note is never visible to, or overwritten by, the student's
+/// English tutor.
+model TutorStudentNote {
+  id String @id @default(uuid(7)) @db.Uuid
+
+  tutorId   String         @map("tutor_id") @db.Uuid
+  tutor     TutorProfile   @relation(fields: [tutorId], references: [id], onDelete: Cascade)
+  studentId String         @map("student_id") @db.Uuid
+  student   StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  noteForStudent String? @map("note_for_student")
+  noteForParent  String? @map("note_for_parent")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([tutorId, studentId])
+  @@map("tutor_student_note")
+}
+
+model ParentProfile {
+  id     String @id @default(uuid(7)) @db.Uuid
+  userId String @unique @map("user_id") @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  occupation String?
+  employer   String?
+
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  children ParentStudentLink[]
+  threads  MessageThread[]
+
+  @@map("parent_profile")
+}
+
+model DriverProfile {
+  id     String @id @default(uuid(7)) @db.Uuid
+  userId String @unique @map("user_id") @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  licenseNumber String?   @map("license_number")
+  licenseExpiry DateTime? @map("license_expiry") @db.Date
+  vehiclePlate  String?   @map("vehicle_plate")
+  vehicleModel  String?   @map("vehicle_model")
+  vehicleSeats  Int       @default(12) @map("vehicle_seats")
+  /// Basic monthly pay. Unpaid leave is deducted from this pro rata.
+  monthlySalary Decimal?  @map("monthly_salary") @db.Decimal(10, 2)
+
+  /// Foreground-only duty toggle — see Section 6.2.6.
+  onDuty Boolean @default(false) @map("on_duty")
+
+  medicalNotes         String? @map("medical_notes")
+  allergies            String?
+  insuranceCompanyName String? @map("insurance_company_name")
+  hospitalPhone        String? @map("hospital_phone")
+
+  bankBeneficiaryName String? @map("bank_beneficiary_name")
+  bankName            String? @map("bank_name")
+  bankAccountNumber   String? @map("bank_account_number")
+  epfNumber           String? @map("epf_number")
+  socsoNumber         String? @map("socso_number")
+  tinNumber           String? @map("tin_number")
+
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  routes        TransportRoute[]
+  availability  DriverAvailability[]
+  locationPings DriverLocationPing[]
+  routeRequests RouteChangeRequest[]
+
+  @@map("driver_profile")
+}
+
+model AdminProfile {
+  id     String @id @default(uuid(7)) @db.Uuid
+  userId String @unique @map("user_id") @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  title         String?
+  department    String?
+  /// Basic monthly pay for Centre Staff (Admin/System Admin), same shape as
+  /// TutorProfile/DriverProfile's own field — feeds Payroll. Unpaid leave is
+  /// deducted from this pro rata.
+  monthlySalary Decimal? @map("monthly_salary") @db.Decimal(10, 2)
+
+  medicalNotes         String? @map("medical_notes")
+  allergies            String?
+  insuranceCompanyName String? @map("insurance_company_name")
+  hospitalPhone        String? @map("hospital_phone")
+
+  bankBeneficiaryName String? @map("bank_beneficiary_name")
+  bankName            String? @map("bank_name")
+  bankAccountNumber   String? @map("bank_account_number")
+
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  @@map("admin_profile")
+}
+
+/// A tutor's, driver's, or admin's own emergency contact — unlike Student's
+/// single guardian-linked contact, these roles can list more than one, each
+/// added and removed independently from their own Profile Information page.
+model EmergencyContact {
+  id     String @id @default(uuid(7)) @db.Uuid
+  userId String @map("user_id") @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  name  String
+  phone String?
+  email String?
+
+  addressLine1 String? @map("address_line_1")
+  addressLine2 String? @map("address_line_2")
+  city         String?
+  state        String?
+  postcode     String?
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@map("emergency_contact")
+}
+
+model ParentStudentLink {
+  id        String         @id @default(uuid(7)) @db.Uuid
+  parentId  String         @map("parent_id") @db.Uuid
+  parent    ParentProfile  @relation(fields: [parentId], references: [id], onDelete: Cascade)
+  studentId String         @map("student_id") @db.Uuid
+  student   StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  relationshipTypeId String           @map("relationship_type_id") @db.Uuid
+  relationshipType   RelationshipType @relation(fields: [relationshipTypeId], references: [id])
+
+  isEmergencyContact Boolean  @default(false) @map("is_emergency_contact")
+  createdAt          DateTime @default(now()) @map("created_at")
+
+  @@unique([parentId, studentId])
+  @@index([studentId])
+  @@map("parent_student_link")
+}
+
+/**
+ * ------------------------------------------------------------------
+ */
+/**
+ * Academic
+ */
+/**
+ * ------------------------------------------------------------------
+ */
+
+model Subject {
+  id   String @id @default(uuid(7)) @db.Uuid
+  code String @unique
+  name String
+
+  gradeLevelId String     @map("grade_level_id") @db.Uuid
+  gradeLevel   GradeLevel @relation(fields: [gradeLevelId], references: [id])
+
+  description String?
+  /// What the course covers, one topic per entry. Shown on the subject page so
+  /// a student can see the content before committing to a class.
+  syllabus    String[] @default([])
+  /// The subject's list price for a term, before any service tax. A class may
+  /// still carry its own figure, but this is what an admin edits and what new
+  /// classes inherit — the price belongs to the subject, not to one timetable
+  /// slot of it.
+  feePerTerm  Decimal  @default(0) @map("fee_per_term") @db.Decimal(10, 2)
+  isActive    Boolean  @default(true) @map("is_active")
+
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  offerings        CourseOffering[]
+  testResults      TestResult[]
+  tutors           TutorSubject[]
+  teachingRequests SubjectTeachingRequest[]
+
+  @@unique([name, gradeLevelId])
+  @@map("subject")
+}
+
+/// A subject a tutor is approved to teach — scopes the Subject dropdown on
+/// their own "New Class" form. Admin grants these directly (e.g. covering
+/// for an absent tutor with nobody more qualified free) or by approving a
+/// SubjectTeachingRequest below.
+model TutorSubject {
+  id      String       @id @default(uuid(7)) @db.Uuid
+  tutorId String       @map("tutor_id") @db.Uuid
+  tutor   TutorProfile @relation(fields: [tutorId], references: [id], onDelete: Cascade)
+
+  subjectId String  @map("subject_id") @db.Uuid
+  subject   Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([tutorId, subjectId])
+  @@map("tutor_subject")
+}
+
+/// A tutor's request to be approved for a subject they are not currently
+/// assigned to — reviewed by an admin, who may also grant TutorSubject
+/// directly without one of these ever existing.
+model SubjectTeachingRequest {
+  id      String       @id @default(uuid(7)) @db.Uuid
+  tutorId String       @map("tutor_id") @db.Uuid
+  tutor   TutorProfile @relation(fields: [tutorId], references: [id], onDelete: Cascade)
+
+  subjectId String  @map("subject_id") @db.Uuid
+  subject   Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  reason String
+  status RequestStatus @default(PENDING)
+
+  reviewedById String?   @map("reviewed_by_id") @db.Uuid
+  reviewedBy   User?     @relation("TeachingRequestReviewer", fields: [reviewedById], references: [id])
+  reviewedAt   DateTime? @map("reviewed_at")
+  reviewNote   String?   @map("review_note")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("subject_teaching_request")
+}
+
+/// Admin-editable copy for a named slot on a screen, e.g. the enrolment page
+/// heading. A missing row means the page falls back to the wording in code, so
+/// nothing breaks if a key was never edited.
+model PageContent {
+  id  String @id @default(uuid(7)) @db.Uuid
+  /// Stable dotted key, e.g. "student.enrolment" or "student.enrolment.subjects".
+  key String @unique
+
+  title    String?
+  subtitle String?
+
+  updatedById String? @map("updated_by_id") @db.Uuid
+  updatedBy   User?   @relation("PageContentEditor", fields: [updatedById], references: [id])
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("page_content")
+}
+
+/// An extra box an admin has added to a screen, under a page key.
+model ContentBlock {
+  id      String @id @default(uuid(7)) @db.Uuid
+  /// Which screen it belongs to, e.g. "student.enrolment".
+  pageKey String @map("page_key")
+
+  heading String?
+  body    String?
+  /// Small print vs a normal card — keeps the admin from needing CSS.
+  tone    ContentBlockTone @default(INFO)
+
+  sortOrder   Int     @default(0) @map("sort_order")
+  isPublished Boolean @default(true) @map("is_published")
+
+  createdById String? @map("created_by_id") @db.Uuid
+  createdBy   User?   @relation("ContentBlockAuthor", fields: [createdById], references: [id])
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([pageKey, sortOrder])
+  @@map("content_block")
+}
+
+enum ContentBlockTone {
+  INFO
+  WARNING
+  SUCCESS
+}
+
+/// The recurring weekly slot.
+model CourseOffering {
+  id        String       @id @default(uuid(7)) @db.Uuid
+  subjectId String       @map("subject_id") @db.Uuid
+  subject   Subject      @relation(fields: [subjectId], references: [id])
+  tutorId   String       @map("tutor_id") @db.Uuid
+  tutor     TutorProfile @relation(fields: [tutorId], references: [id])
+
+  /// Optional custom label (e.g. "AACS1003 Mathematic 4-6PM Monday") — when
+  /// null, every display falls back to the subject's own name via
+  /// courseOfferingDisplayName() (lib/format.ts).
+  name String?
+
+  /// 0 = Sunday … 6 = Saturday
+  dayOfWeek Int @map("day_of_week")
+  /// Minutes from midnight — makes overlap checks integer maths (6.2.3).
+  startTime Int @map("start_time")
+  endTime   Int @map("end_time")
+
+  capacity Int     @default(15)
+  room     String?
+
+  /// Per-course flag letting both students and the tutor mark their own
+  /// attendance for this class, gated by geofence + a time window around
+  /// the session (lib/actions/attendance.ts). Off by default — a tutor
+  /// opts a class into it.
+  allowSelfCheckIn Boolean @default(false) @map("allow_self_check_in")
+
+  /// Whether students can see the Classmates tab for this class. Tutor-only —
+  /// the tutor's own Participants tab always shows the full roster regardless.
+  showClassmatesToStudents Boolean @default(true) @map("show_classmates_to_students")
+
+  /// Whether this class's own "Exam Submission" tab is open to students —
+  /// per class, not center-wide, since only this class's own tutor can check
+  /// a submitted score against the report card. Off by default; a tutor
+  /// switches it on for their class from its Settings tab.
+  examSubmissionEnabled Boolean @default(false) @map("exam_submission_enabled")
+
+  /// Shown at the top of that class's Exam Submission form — a tutor can
+  /// rename it per exam, e.g. "Mid-Term Examination Results".
+  examSubmissionTitle String @default("Examination Result Submission") @map("exam_submission_title")
+
+  feePerTerm Decimal   @default(0) @map("fee_per_term") @db.Decimal(10, 2)
+  startsOn   DateTime? @map("starts_on") @db.Date
+  endsOn     DateTime? @map("ends_on") @db.Date
+
+  createdById String? @map("created_by_id") @db.Uuid
+  createdBy   User?   @relation("OfferingCreatedBy", fields: [createdById], references: [id])
+
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+  deletedAt  DateTime? @map("deleted_at")
+  /// Set when the tutor is no longer teaching this class (a prior year's
+  /// run, say) — distinct from `deletedAt`: history stays intact and
+  /// browsable from the Classes page's Archived filter, just off the live
+  /// timetable.
+  archivedAt DateTime? @map("archived_at")
+
+  /// Whether an archived class still shows up on a student's own Classes
+  /// page (filtered to Archived). On by default — matches the behaviour
+  /// before this toggle existed, where nothing hid it from students.
+  archivedVisibleToStudents Boolean @default(true) @map("archived_visible_to_students")
+
+  /// Manual drag-ordered position on the tutor's Classes grid — lower
+  /// sorts first. Ties (the common case, since new classes all start at 0)
+  /// fall back to the day/time ordering already used elsewhere.
+  position Int @default(0)
+
+  sessions           ClassSession[]
+  enrolments         Enrolment[]
+  homework           Homework[]
+  quizzes            Quiz[]
+  liveQuizzes        LiveQuiz[]
+  materials          CourseMaterial[]
+  invoiceLines       InvoiceLine[]
+  posts              ClassAnnouncement[]
+  changeRequestsFrom ClassChangeRequest[] @relation("ClassChangeFrom")
+  changeRequestsTo   ClassChangeRequest[] @relation("ClassChangeTo")
+
+  @@index([tutorId, dayOfWeek])
+  /// Backs subject-scoped browsing: `listOfferingsForSubject`, admin's
+  /// subject filter — neither goes through tutorId first.
+  @@index([subjectId])
+  @@map("course_offering")
+}
+
+/// A specific dated instance of a CourseOffering.
+model ClassSession {
+  id               String         @id @default(uuid(7)) @db.Uuid
+  courseOfferingId String         @map("course_offering_id") @db.Uuid
+  courseOffering   CourseOffering @relation(fields: [courseOfferingId], references: [id], onDelete: Cascade)
+
+  date      DateTime      @map("session_date") @db.Date
+  startTime Int           @map("start_time")
+  endTime   Int           @map("end_time")
+  status    SessionStatus @default(SCHEDULED)
+
+  /// Set only when a replacement session lands in a different room than
+  /// the class's usual one — null (the common case) means "same room as
+  /// the recurring slot", read via courseOffering.room.
+  room String? @map("room")
+
+  cancellationReason String? @map("cancellation_reason")
+
+  /// The tutor's own geofenced self-check-in for this session — separate
+  /// from `Attendance`, which is the student roster. Null until they check
+  /// in themselves; nothing else ever writes it.
+  tutorCheckedInAt DateTime? @map("tutor_checked_in_at")
+
+  /// A 6-digit code the tutor generates during class so students can
+  /// self-mark without a geofence check. Not unique across sessions —
+  /// lookups always scope by date too, and a fresh Generate Code click
+  /// simply overwrites the old one, so an expired code just stops matching
+  /// anything rather than needing its own cleanup.
+  attendanceCode            String?   @map("attendance_code") @db.Char(6)
+  attendanceCodeGeneratedAt DateTime? @map("attendance_code_generated_at")
+
+  /// Set when this session replaces a cancelled one (6.2.4).
+  replacementForSessionId String?       @unique @map("replacement_for_session_id") @db.Uuid
+  replacementFor          ClassSession? @relation("Replacement", fields: [replacementForSessionId], references: [id])
+  replacedBy              ClassSession? @relation("Replacement")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  attendance                      Attendance[]
+  replacements                    ReplacementClassRequest[]
+  mcCover                         MCCover[]
+  sessionReplacementsAsOriginal   SessionReplacementRequest[] @relation("SessionReplacementOriginal")
+  sessionReplacementsAsSubstitute SessionReplacementRequest[] @relation("SessionReplacementSubstitute")
+
+  @@unique([courseOfferingId, date])
+  @@index([date])
+  @@map("class_session")
+}
+
+model Enrolment {
+  id               String          @id @default(uuid(7)) @db.Uuid
+  studentId        String          @map("student_id") @db.Uuid
+  student          StudentProfile  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  courseOfferingId String          @map("course_offering_id") @db.Uuid
+  courseOffering   CourseOffering  @relation(fields: [courseOfferingId], references: [id], onDelete: Cascade)
+  status           EnrolmentStatus @default(ACTIVE)
+
+  enrolledAt DateTime  @default(now()) @map("enrolled_at")
+  droppedAt  DateTime? @map("dropped_at")
+  dropReason String?   @map("drop_reason")
+
+  /// Set when a parent requests a drop — the class stays ACTIVE (and billable)
+  /// until this date, when the finalize-drops cron actually flips it to
+  /// DROPPED. Lets a parent undo an accidental click before it takes effect.
+  pendingDropAt DateTime? @map("pending_drop_at")
+
+  /// Manual drag-ordered position on the student's own Classes grid — lower
+  /// sorts first. Ties (the common case, since new enrolments all start at
+  /// 0) fall back to the day/time ordering already used elsewhere. Scoped
+  /// to this one student's enrolment, not the class itself — two students
+  /// in the same class can each keep their own order.
+  position Int @default(0)
+
+  @@unique([studentId, courseOfferingId])
+  @@index([courseOfferingId, status])
+  @@map("enrolment")
+}
+
+model Attendance {
+  id             String           @id @default(uuid(7)) @db.Uuid
+  classSessionId String           @map("class_session_id") @db.Uuid
+  classSession   ClassSession     @relation(fields: [classSessionId], references: [id], onDelete: Cascade)
+  studentId      String           @map("student_id") @db.Uuid
+  student        StudentProfile   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  status         AttendanceStatus
+
+  checkInAt   DateTime? @map("check_in_at")
+  minutesLate Int?      @map("minutes_late")
+
+  /// Participation, recorded by the tutor while marking the roster. Kept as two
+  /// booleans rather than a score so marking stays a one-tap job.
+  askedQuestion    Boolean @default(false) @map("asked_question")
+  answeredQuestion Boolean @default(false) @map("answered_question")
+
+  /// Null when written by the MC auto-excuse rule (6.2.1) rather than a person.
+  markedById String? @map("marked_by_id") @db.Uuid
+  markedBy   User?   @relation("AttendanceMarkedBy", fields: [markedById], references: [id])
+
+  markedAt DateTime @default(now()) @map("marked_at")
+  note     String?
+
+  @@unique([classSessionId, studentId])
+  @@index([studentId])
+  /// Drives the per-student roster metrics without scanning the whole table.
+  @@index([studentId, status])
+  @@map("attendance")
+}
+
+/// A staff member's own daily clock-in/out — separate from a student's
+/// class-by-class Attendance above. One row per person per day; geofenced
+/// the same way class self check-in is, no photo (see lib/settings.ts).
+model StaffAttendance {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date       DateTime  @db.Date
+  clockInAt  DateTime? @map("clock_in_at")
+  clockOutAt DateTime? @map("clock_out_at")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([userId, date])
+  @@index([date])
+  @@map("staff_attendance")
+}
+
+enum PayslipStatus {
+  UNPAID
+  PAID
+}
+
+/// One staff member's pay for one calendar month ("YYYY-MM", same shape as
+/// Invoice.period) — Tutor, Driver, or Centre Staff (Admin/System Admin)
+/// alike. Created the moment an admin marks someone Paid for a period;
+/// `reference`/`generatedAt` stay null until Generate actually stamps the
+/// payslip number and makes the document available on the staff member's
+/// own Payroll page.
+model Payslip {
+  id     String @id @default(uuid(7)) @db.Uuid
+  userId String @map("user_id") @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Snapshot at generation time — a later role change never rewrites a
+  /// historical payslip.
+  role   Role
+
+  /// Billing period, "YYYY-MM".
+  period String
+
+  baseSalary    Decimal @map("base_salary") @db.Decimal(10, 2)
+  /// Set by an admin before Generate runs — a one-off addition (transport,
+  /// overtime, whatever the note says), not a recurring part of base salary.
+  allowance     Decimal @default(0) @db.Decimal(10, 2)
+  allowanceNote String? @map("allowance_note")
+  /// Unpaid leave taken within this period, already converted to ringgit —
+  /// see lib/queries/payroll.ts for the day-rate math.
+  deduction     Decimal @default(0) @db.Decimal(10, 2)
+  deductionNote String? @map("deduction_note")
+
+  /// Statutory contributions (Malaysia) — EPF, SOCSO and EIS, both the
+  /// employee's share (deducted from netPay below) and the employer's share
+  /// (paid on top, informational only — never subtracted from staff pay).
+  /// See lib/payroll/statutory.ts for the rates.
+  employeeEpf   Decimal @default(0) @map("employee_epf") @db.Decimal(10, 2)
+  employerEpf   Decimal @default(0) @map("employer_epf") @db.Decimal(10, 2)
+  employeeSocso Decimal @default(0) @map("employee_socso") @db.Decimal(10, 2)
+  employerSocso Decimal @default(0) @map("employer_socso") @db.Decimal(10, 2)
+  employeeEis   Decimal @default(0) @map("employee_eis") @db.Decimal(10, 2)
+  employerEis   Decimal @default(0) @map("employer_eis") @db.Decimal(10, 2)
+
+  /// Approved expense claims (petrol, meals, stationery, ...) that landed in
+  /// this period — see Claim.appliedPeriod. Added on top of pay the same way
+  /// allowance is, on top of base salary.
+  claimsTotal Decimal @default(0) @map("claims_total") @db.Decimal(10, 2)
+
+  netPay Decimal @map("net_pay") @db.Decimal(10, 2)
+
+  status PayslipStatus @default(UNPAID)
+  paidAt DateTime?     @map("paid_at")
+
+  /// Assigned only once Generate runs for this period — null means "marked
+  /// paid, but no payslip document exists yet."
+  reference     String?   @unique
+  generatedAt   DateTime? @map("generated_at")
+  generatedById String?   @map("generated_by_id") @db.Uuid
+  generatedBy   User?     @relation("PayslipGeneratedBy", fields: [generatedById], references: [id])
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([userId, period])
+  @@index([period])
+  @@map("payslip")
+}
+
+enum ClaimCategory {
+  PETROL
+  TOLL_PARKING
+  TRANSPORT
+  MEALS
+  STATIONERY
+  TRAINING_MATERIALS
+  OTHER
+}
+
+/**
+ * An out-of-pocket expense a tutor or driver asks the center to reimburse —
+ * petrol and toll for a driver, teaching materials for a tutor, and so on.
+ * Reviewed by an admin the same way an MC application is; once approved its
+ * amount is added into that person's next payslip as part of net pay (see
+ * Claim.appliedPeriod and Payslip.claimsTotal), never touching a payslip
+ * already generated.
+ */
+model Claim {
+  id            String @id @default(uuid(7)) @db.Uuid
+  applicantId   String @map("applicant_id") @db.Uuid
+  applicant     User   @relation("ClaimApplicant", fields: [applicantId], references: [id], onDelete: Cascade)
+  applicantRole Role   @map("applicant_role")
+
+  categories  ClaimCategory[]
+  amount      Decimal         @db.Decimal(10, 2)
+  description String
+  attachments ClaimAttachment[]
+
+  status RequestStatus @default(PENDING)
+
+  reviewedById String?   @map("reviewed_by_id") @db.Uuid
+  reviewedBy   User?     @relation("ClaimReviewer", fields: [reviewedById], references: [id])
+  reviewedAt   DateTime? @map("reviewed_at")
+  reviewNote   String?   @map("review_note")
+
+  /// "YYYY-MM" — stamped at approval time to the current calendar month, so
+  /// getPayrollForPeriod can add it into that month's pay. Null until approved.
+  appliedPeriod String? @map("applied_period")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([applicantId])
+  @@index([status])
+  @@map("claim")
+}
+
+/** A claim can carry more than one receipt — kept as its own child table,
+ * same shape as TestResultAttachment, so each file gets its own row id for
+ * the shared /api/files/[kind]/[filename] ownership check to key off. */
+model ClaimAttachment {
+  id       String @id @default(uuid(7)) @db.Uuid
+  claimId  String @map("claim_id") @db.Uuid
+  claim    Claim  @relation(fields: [claimId], references: [id], onDelete: Cascade)
+  url      String
+  fileName String @map("file_name")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([claimId])
+  @@map("claim_attachment")
+}
+
+/**
+ * A user-submitted note about something wrong with the app itself — not a
+ * request needing a decision (unlike MC or Claim above), just a message an
+ * admin reads. Deliberately no status workflow: the inbox listing is the
+ * whole feature.
+ */
+model AppReport {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role          Role
+  category      String
+  description   String
+  attachmentUrl String?  @map("attachment_url")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@map("app_report")
+}
+
+/**
+ * ------------------------------------------------------------------
+ */
+/**
+ * Coursework
+ */
+/**
+ * ------------------------------------------------------------------
+ */
+
+model Homework {
+  id               String         @id @default(uuid(7)) @db.Uuid
+  courseOfferingId String         @map("course_offering_id") @db.Uuid
+  courseOffering   CourseOffering @relation(fields: [courseOfferingId], references: [id], onDelete: Cascade)
+
+  title         String
+  description   String?
+  attachmentUrl String?   @map("attachment_url")
+  dueDate       DateTime  @map("due_date")
+  maxScore      Int?      @map("max_score")
+  /// Tutor setting: may a student unsubmit and try again after submitting once?
+  allowResubmit Boolean   @default(true) @map("allow_resubmit")
+  /// Null means "visible immediately", same convention as ClassAnnouncement.scheduledAt.
+  postAt        DateTime? @map("post_at")
+  /// Null means "always open". Once past, students can no longer submit —
+  /// checked the same way an expired attendance code stops matching.
+  closesAt      DateTime? @map("closes_at")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  submissions  HomeworkSubmission[]
+  comments     HomeworkComment[]
+  unsubmitLogs HomeworkUnsubmitLog[]
+  materials    HomeworkMaterial[]
+
+  @@index([courseOfferingId, dueDate])
+  @@map("homework")
+}
+
+/// A file the tutor attaches to the homework itself when setting it — a
+/// worksheet, reference PDF, whatever the student needs to do the work.
+/// Distinct from HomeworkSubmissionAttachment, which is the student's own
+/// hand-in going the other direction.
+model HomeworkMaterial {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  homeworkId String   @map("homework_id") @db.Uuid
+  homework   Homework @relation(fields: [homeworkId], references: [id], onDelete: Cascade)
+
+  url        String
+  fileName   String   @map("file_name")
+  uploadedAt DateTime @default(now()) @map("uploaded_at")
+
+  @@map("homework_material")
+}
+
+/// A student unsubmitting is otherwise invisible after the fact — the
+/// submission just goes back to DRAFT with no trace of when or how many
+/// times. This is the one place that fact is kept, purely so the tutor can
+/// be told about it (lib/queries/common.ts's getNotifications).
+model HomeworkUnsubmitLog {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  homeworkId String   @map("homework_id") @db.Uuid
+  homework   Homework @relation(fields: [homeworkId], references: [id], onDelete: Cascade)
+
+  studentId String         @map("student_id") @db.Uuid
+  student   StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  unsubmittedAt DateTime @default(now()) @map("unsubmitted_at")
+
+  @@index([homeworkId, unsubmittedAt])
+  @@map("homework_unsubmit_log")
+}
+
+enum SubmissionStatus {
+  DRAFT
+  SUBMITTED
+}
+
+model HomeworkSubmission {
+  id         String         @id @default(uuid(7)) @db.Uuid
+  homeworkId String         @map("homework_id") @db.Uuid
+  homework   Homework       @relation(fields: [homeworkId], references: [id], onDelete: Cascade)
+  studentId  String         @map("student_id") @db.Uuid
+  student    StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  /// DRAFT: at least one file is attached (or a note written) but not yet
+  /// handed in — the student can still add or remove files. SUBMITTED:
+  /// handed in; unsubmitting (if the homework allows it) drops it back to
+  /// DRAFT without losing the files.
+  status      SubmissionStatus @default(DRAFT)
+  submittedAt DateTime?        @map("submitted_at")
+  note        String?
+  score       Int?
+  feedback    String?
+  gradedAt    DateTime?        @map("graded_at")
+  updatedAt   DateTime         @default(now()) @updatedAt @map("updated_at")
+
+  attachments HomeworkSubmissionAttachment[]
+
+  @@unique([homeworkId, studentId])
+  @@index([studentId])
+  @@map("homework_submission")
+}
+
+/// One uploaded file on a submission — a student may attach more than one
+/// (a worksheet plus a photo of working, say), unlike the homework brief
+/// itself which carries a single attachment from the tutor.
+model HomeworkSubmissionAttachment {
+  id           String             @id @default(uuid(7)) @db.Uuid
+  submissionId String             @map("submission_id") @db.Uuid
+  submission   HomeworkSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+
+  url        String
+  fileName   String   @map("file_name")
+  uploadedAt DateTime @default(now()) @map("uploaded_at")
+
+  @@index([submissionId])
+  @@map("homework_submission_attachment")
+}
+
+/**
+ * A private thread on one homework item, between one student and whoever
+ * teaches the class — a question about the brief, or a note from the tutor,
+ * that has no reason to be visible to the rest of the class the way a
+ * ClassAnnouncement comment would be.
+ */
+model HomeworkComment {
+  id         String         @id @default(uuid(7)) @db.Uuid
+  homeworkId String         @map("homework_id") @db.Uuid
+  homework   Homework       @relation(fields: [homeworkId], references: [id], onDelete: Cascade)
+  studentId  String         @map("student_id") @db.Uuid
+  student    StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  authorId String @map("author_id") @db.Uuid
+  author   User   @relation("HomeworkCommentAuthor", fields: [authorId], references: [id])
+  body     String
+
+  /// A photo attached to the comment itself — same local-disk pattern as a
+  /// class stream comment's image (lib/uploads.ts).
+  attachmentUrl String? @map("attachment_url")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([homeworkId, studentId])
+  @@map("homework_comment")
+}
+
+/**
+ * The class's own stream — a tutor's posts to everyone enrolled in one
+ * CourseOffering, each with comments and a quick-reaction, the way a
+ * Google Classroom stream works. Deliberately per-offering rather than
+ * per-subject: two different Form 4 Maths classes with different tutors do
+ * not share a feed.
+ */
+model ClassAnnouncement {
+  id               String         @id @default(uuid(7)) @db.Uuid
+  courseOfferingId String         @map("course_offering_id") @db.Uuid
+  courseOffering   CourseOffering @relation(fields: [courseOfferingId], references: [id], onDelete: Cascade)
+
+  authorId String @map("author_id") @db.Uuid
+  author   User   @relation("ClassAnnouncementAuthor", fields: [authorId], references: [id])
+  body     String
+
+  /// A single legacy photo attachment — superseded by the `attachments`
+  /// relation below (a post can now carry more than one file), kept only so
+  /// posts written before that change keep rendering their image.
+  attachmentUrl String? @map("attachment_url")
+
+  /// Pinned posts always sort first in the stream, tutor-only toggle.
+  pinned Boolean @default(false)
+
+  /// Null means "visible immediately". Set in the future to hold a post
+  /// back until then — the stream query filters it out until that moment
+  /// rather than a cron publishing it, so there's nothing to fail silently.
+  scheduledAt DateTime? @map("scheduled_at")
+
+  /// A draft never appears in the student-facing stream at all, regardless
+  /// of scheduledAt — a tutor can start one, leave it unfinished, and come
+  /// back later without students ever seeing the half-written version.
+  isDraft Boolean @default(false) @map("is_draft")
+
+  /// Manual archive, tutor-toggled at any time.
+  archivedAt DateTime? @map("archived_at")
+
+  /// Optional future point at which the stream query starts treating the
+  /// post as archived on its own, without a cron — evaluated lazily the same
+  /// way scheduledAt is, rather than physically stamping archivedAt at that
+  /// moment. A tutor can still change their mind and clear it before then.
+  autoArchiveAt DateTime? @map("auto_archive_at")
+
+  createdAt DateTime  @default(now()) @map("created_at")
+  editedAt  DateTime? @map("edited_at")
+
+  comments     ClassAnnouncementComment[]
+  reactions    ClassAnnouncementReaction[]
+  personalPins ClassAnnouncementPin[]
+  attachments  ClassAnnouncementAttachment[]
+
+  @@index([courseOfferingId, createdAt])
+  @@map("class_announcement")
+}
+
+/// A student's own pin on a post — visible only in their view, doesn't
+/// touch `pinned` above (the tutor's global pin, which everyone sees the
+/// same way). A student sorting their own feed doesn't affect anyone else's.
+model ClassAnnouncementPin {
+  id             String            @id @default(uuid(7)) @db.Uuid
+  announcementId String            @map("announcement_id") @db.Uuid
+  announcement   ClassAnnouncement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  userId         String            @map("user_id") @db.Uuid
+  user           User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([announcementId, userId])
+  @@map("class_announcement_pin")
+}
+
+/// One uploaded file on a post — a tutor may attach more than one, unlike
+/// the older single `attachmentUrl` column this replaces for new posts.
+model ClassAnnouncementAttachment {
+  id             String            @id @default(uuid(7)) @db.Uuid
+  announcementId String            @map("announcement_id") @db.Uuid
+  announcement   ClassAnnouncement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+
+  url       String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([announcementId])
+  @@map("class_announcement_attachment")
+}
+
+model ClassAnnouncementComment {
+  id             String            @id @default(uuid(7)) @db.Uuid
+  announcementId String            @map("announcement_id") @db.Uuid
+  announcement   ClassAnnouncement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+
+  authorId String @map("author_id") @db.Uuid
+  author   User   @relation("ClassAnnouncementCommentAuthor", fields: [authorId], references: [id])
+  body     String
+
+  /// A photo attached to the comment itself — local-disk upload, same as
+  /// homework submissions (lib/uploads.ts).
+  attachmentUrl String? @map("attachment_url")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  /// Soft delete only — the student's own removal or a tutor's moderation
+  /// both keep the row (and its original body) rather than erasing it, so a
+  /// tutor can still see what was removed and by whom.
+  deletedAt   DateTime? @map("deleted_at")
+  deletedById String?   @map("deleted_by_id") @db.Uuid
+  deletedBy   User?     @relation("ClassAnnouncementCommentDeletedBy", fields: [deletedById], references: [id])
+
+  reactions ClassAnnouncementCommentReaction[]
+
+  @@index([announcementId, createdAt])
+  @@map("class_announcement_comment")
+}
+
+/// One reaction per person per comment — same "quick react, tap again to
+/// remove" behaviour as ClassAnnouncementReaction, just one level deeper.
+model ClassAnnouncementCommentReaction {
+  id        String                   @id @default(uuid(7)) @db.Uuid
+  commentId String                   @map("comment_id") @db.Uuid
+  comment   ClassAnnouncementComment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+
+  userId String @map("user_id") @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  emoji  String
+
+  @@unique([commentId, userId])
+  @@map("class_announcement_comment_reaction")
+}
+
+/// One reaction per person per post — picking a new emoji replaces theirs
+/// rather than stacking a second one, matching the "quick react" pattern
+/// this is standing in for rather than a full multi-reaction picker.
+model ClassAnnouncementReaction {
+  id             String            @id @default(uuid(7)) @db.Uuid
+  announcementId String            @map("announcement_id") @db.Uuid
+  announcement   ClassAnnouncement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+
+  userId String @map("user_id") @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  emoji  String
+
+  @@unique([announcementId, userId])
+  @@map("class_announcement_reaction")
+}
+
+model Quiz {
+  id               String         @id @default(uuid(7)) @db.Uuid
+  courseOfferingId String         @map("course_offering_id") @db.Uuid
+  courseOffering   CourseOffering @relation(fields: [courseOfferingId], references: [id], onDelete: Cascade)
+
+  title                String
+  instructions         String?
+  /// [{ id, prompt, options: string[], correctIndex }]
+  questions            Json
+  /// Optional — a quiz doesn't have to carry a due date.
+  dueDate              DateTime? @map("due_date")
+  durationMinutes      Int?      @map("duration_minutes")
+  /// Null means "visible immediately", same convention as ClassAnnouncement.scheduledAt.
+  postAt               DateTime? @map("post_at")
+  /// Null means "always open". Once past, students can no longer submit.
+  closesAt             DateTime? @map("closes_at")
+  /// Whether a student sees their score + right/wrong breakdown right after
+  /// submitting, or only "Submitted" until the tutor chooses to release it.
+  showResultsToStudent Boolean   @default(true) @map("show_results_to_student")
+  /// Whether a student also sees their rank among classmates once results are
+  /// released. Meaningless (and ignored) while showResultsToStudent is off.
+  showRankingToStudent Boolean   @default(false) @map("show_ranking_to_student")
+  /// A resubmission overwrites the previous QuizSubmission row (same id, so
+  /// its private-reply thread survives) rather than adding a second one —
+  /// there is still only ever one submission per student per quiz.
+  allowRetake          Boolean   @default(false) @map("allow_retake")
+  /// Each student sees the questions in their own shuffled order (seeded by
+  /// their studentId, so it's stable across reloads) rather than the order
+  /// the tutor authored them in — makes it harder to read answers off a
+  /// classmate's screen.
+  randomizeQuestions   Boolean   @default(false) @map("randomize_questions")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  submissions QuizSubmission[]
+
+  @@index([courseOfferingId, dueDate])
+  @@map("quiz")
+}
+
+model QuizSubmission {
+  id        String         @id @default(uuid(7)) @db.Uuid
+  quizId    String         @map("quiz_id") @db.Uuid
+  quiz      Quiz           @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  studentId String         @map("student_id") @db.Uuid
+  student   StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  /// { [questionId]: selectedIndex }
+  answers         Json
+  /// { [questionId]: secondsSpent } — time between this question and the
+  /// previous one's first interaction, captured client-side while taking
+  /// the quiz. Optional since older submissions predate this field.
+  questionTimings Json?     @map("question_timings")
+  score           Int?
+  maxScore        Int       @map("max_score")
+  feedback        String?
+  submittedAt     DateTime  @default(now()) @map("submitted_at")
+  gradedAt        DateTime? @map("graded_at")
+
+  comments QuizSubmissionComment[]
+
+  @@unique([quizId, studentId])
+  @@index([studentId])
+  @@map("quiz_submission")
+}
+
+/**
+ * A private reply thread on one graded quiz submission — lets a student
+ * respond to the tutor's `feedback` (a question about the mark, say) the
+ * same way HomeworkComment lets them respond to a homework brief. Keyed on
+ * the submission itself rather than (quizId, studentId): a thread only ever
+ * makes sense once a submission — and usually its feedback — exists.
+ */
+model QuizSubmissionComment {
+  id           String         @id @default(uuid(7)) @db.Uuid
+  submissionId String         @map("submission_id") @db.Uuid
+  submission   QuizSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+
+  authorId String @map("author_id") @db.Uuid
+  author   User   @relation("QuizSubmissionCommentAuthor", fields: [authorId], references: [id])
+  body     String
+
+  /// A photo attached to the comment itself — same local-disk pattern as a
+  /// homework comment's image (lib/uploads.ts).
+  attachmentUrl String? @map("attachment_url")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([submissionId, createdAt])
+  @@map("quiz_submission_comment")
+}
+
+/**
+ * A Kahoot-style live quiz "deck" — the question bank a tutor builds once,
+ * then hosts as one or more live LiveQuizSession rounds (a tutor can run the
+ * same deck again next term). Unlike Quiz, there is no due date or
+ * self-paced submission: every question only ever exists inside a session
+ * the tutor is actively running.
+ */
+model LiveQuiz {
+  id               String         @id @default(uuid(7)) @db.Uuid
+  courseOfferingId String         @map("course_offering_id") @db.Uuid
+  courseOffering   CourseOffering @relation(fields: [courseOfferingId], references: [id], onDelete: Cascade)
+
+  title        String
+  instructions String?
+  /// [{ id, prompt, options: string[2-6], correctIndex, timeLimitSeconds?,
+  /// points? }] — timeLimitSeconds/points fall back to
+  /// defaultTimeLimitSeconds/defaultPoints below when absent, the same
+  /// "override the default" convention a per-invoice charge row uses.
+  questions    Json
+
+  defaultTimeLimitSeconds Int     @default(20) @map("default_time_limit_seconds")
+  defaultPoints           Int     @default(1000) @map("default_points")
+  /// A fixed points pool for the whole deck, split evenly across however
+  /// many questions exist — an alternative to defaultPoints' flat per-
+  /// question value. Null means "not in use," so defaultPoints still
+  /// applies as before; a per-question `points` override still wins over
+  /// either fallback.
+  totalMarks              Int?    @map("total_marks")
+  /// Optional hard cap, in minutes, on the whole hosted session — timed
+  /// from LiveQuizSession.startedAt (when the host clicks Start), not from
+  /// when the lobby opens, since a tutor may leave a lobby open indefinitely
+  /// waiting for stragglers. Checked on every state poll rather than a
+  /// background job; once it elapses the session force-ends wherever it
+  /// currently is. Null means no cap.
+  quizTimeLimitMinutes    Int?    @map("quiz_time_limit_minutes")
+  /// When on (the default), a hosted session drives itself end to end —
+  /// QUESTION ends the moment time's up or every joined participant has
+  /// answered, REVEAL holds for a fixed 3s, a "Question N" TRANSITION
+  /// interstitial holds for 2s, then the next QUESTION starts — with no
+  /// host click required at any step. Off preserves the original fully
+  /// manual host-driven flow (Reveal Answer / Next Question buttons).
+  autoAdvance             Boolean @default(true) @map("auto_advance")
+  /// Each participant sees the deck's questions in their own shuffled
+  /// order instead of the deck's fixed order — the ROUND a question lands
+  /// on still advances in lockstep for the whole class (round N's time
+  /// limit/points/challenging/speedTiers always come from the deck's Nth
+  /// question slot), only WHICH question fills that slot differs per
+  /// participant. Since there's no single question the whole class shares
+  /// at a given round, the host's live QUESTION/REVEAL screens show round
+  /// progress only, never question content, while this is on.
+  randomizeQuestions      Boolean @default(false) @map("randomize_questions")
+  /// Each participant sees one question's own options in their own
+  /// shuffled order. Independent of randomizeQuestions — the host (who
+  /// always sees the canonical, unshuffled order) is unaffected either way.
+  randomizeOptions        Boolean @default(false) @map("randomize_options")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  sessions LiveQuizSession[]
+
+  @@index([courseOfferingId])
+  @@map("live_quiz")
+}
+
+/// LOBBY: students can join, nothing scored yet. QUESTION: the current
+/// question is live and accepting answers, timed from questionStartedAt.
+/// REVEAL: answers for the current question are locked; the correct answer
+/// and its distribution are shown. TRANSITION: auto-advance only — a brief
+/// "Question N" interstitial between one question's REVEAL and the next
+/// QUESTION, with no answer content shown yet. LEADERBOARD: standings after
+/// the question just revealed (manual flow only — auto-advance skips
+/// straight from REVEAL to the next TRANSITION/QUESTION or to ENDED).
+/// ENDED: session over, final standings only.
+enum LiveQuizSessionStatus {
+  LOBBY
+  QUESTION
+  REVEAL
+  TRANSITION
+  LEADERBOARD
+  ENDED
+}
+
+/**
+ * One hosted "round" of a LiveQuiz — a tutor can run the same deck as many
+ * separate sessions as they like (different class periods, a retry next
+ * week), each with its own fresh set of participants and scores.
+ */
+model LiveQuizSession {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  liveQuizId String   @map("live_quiz_id") @db.Uuid
+  liveQuiz   LiveQuiz @relation(fields: [liveQuizId], references: [id], onDelete: Cascade)
+  hostedById String   @map("hosted_by_id") @db.Uuid
+  hostedBy   User     @relation("LiveQuizSessionHostedBy", fields: [hostedById], references: [id])
+
+  status               LiveQuizSessionStatus @default(LOBBY)
+  currentQuestionIndex Int                   @default(0) @map("current_question_index")
+  /// Server clock timestamp the current question started accepting answers
+  /// — the only clock a speed score is ever computed against; a client's
+  /// own reported time is never trusted for scoring.
+  questionStartedAt    DateTime?             @map("question_started_at")
+  /// When the current REVEAL or TRANSITION phase began — auto-advance's
+  /// only clock for "has this fixed-duration phase run its course yet."
+  /// Unused (and left null) whenever the deck isn't in auto-advance mode.
+  phaseStartedAt       DateTime?             @map("phase_started_at")
+  startedAt            DateTime?             @map("started_at")
+  endedAt              DateTime?             @map("ended_at")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  participants LiveQuizParticipant[]
+  answers      LiveQuizAnswer[]
+
+  @@index([liveQuizId])
+  @@map("live_quiz_session")
+}
+
+/// A student's presence in one hosted session — created the moment they
+/// join the lobby, before any question has even started.
+model LiveQuizParticipant {
+  id        String          @id @default(uuid(7)) @db.Uuid
+  sessionId String          @map("session_id") @db.Uuid
+  session   LiveQuizSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  studentId String          @map("student_id") @db.Uuid
+  student   StudentProfile  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  totalScore Int      @default(0) @map("total_score")
+  joinedAt   DateTime @default(now()) @map("joined_at")
+
+  answers LiveQuizAnswer[]
+
+  @@unique([sessionId, studentId])
+  @@map("live_quiz_participant")
+}
+
+/// One student's answer to one question within one session — at most one
+/// row per (participant, questionIndex), enforced the same way a quiz
+/// submission is capped at one per (quiz, student).
+model LiveQuizAnswer {
+  id            String              @id @default(uuid(7)) @db.Uuid
+  sessionId     String              @map("session_id") @db.Uuid
+  session       LiveQuizSession     @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  participantId String              @map("participant_id") @db.Uuid
+  participant   LiveQuizParticipant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+
+  questionIndex   Int      @map("question_index")
+  /// Null means "time ran out with nothing selected" — still a row, so a
+  /// participant's answered-count and the live per-question response tally
+  /// both account for it. Used for a single-answer question; a multiSelect
+  /// question uses selectedIndexes below instead and leaves this null.
+  selectedIndex   Int?     @map("selected_index")
+  /// The full set of options a participant checked, for a multiSelect
+  /// question — empty means "submitted with nothing checked" (Prisma scalar
+  /// lists can't be null, so this is always a real, possibly-empty array;
+  /// a genuine timeout still has no row at all, same as selectedIndex).
+  /// Unused (stays empty) for a single-answer question.
+  selectedIndexes Int[]    @default([]) @map("selected_indexes")
+  correct         Boolean
+  pointsAwarded   Int      @map("points_awarded")
+  answeredAt      DateTime @default(now()) @map("answered_at")
+
+  @@unique([participantId, questionIndex])
+  @@index([sessionId, questionIndex])
+  @@map("live_quiz_answer")
+}
+
+model CourseMaterial {
+  id               String         @id @default(uuid(7)) @db.Uuid
+  courseOfferingId String         @map("course_offering_id") @db.Uuid
+  courseOffering   CourseOffering @relation(fields: [courseOfferingId], references: [id], onDelete: Cascade)
+
+  title       String
+  description String?
+  fileUrl     String   @map("file_url")
+  uploadedAt  DateTime @default(now()) @map("uploaded_at")
+
+  @@index([courseOfferingId])
+  @@map("course_material")
+}
+
+enum TestResultSource {
+  CENTER
+  SCHOOL
+}
+
+model TestResult {
+  id        String         @id @default(uuid(7)) @db.Uuid
+  studentId String         @map("student_id") @db.Uuid
+  student   StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  subjectId String         @map("subject_id") @db.Uuid
+  subject   Subject        @relation(fields: [subjectId], references: [id])
+
+  testName String   @map("test_name")
+  score    Int
+  maxScore Int      @map("max_score")
+  remarks  String?
+  date     DateTime @map("test_date") @db.Date
+
+  /// CENTER = a test the tuition center itself set (tutor/admin enters it
+  /// directly, auto-approved). SCHOOL = the student's own school exam,
+  /// submitted by the student or a parent and held for tutor/admin review
+  /// before it counts, since nobody at the center witnessed it.
+  source TestResultSource @default(CENTER)
+  status RequestStatus    @default(APPROVED)
+
+  attachments TestResultAttachment[]
+
+  /// Who entered a CENTER result, or who submitted a SCHOOL one for review.
+  recordedById  String? @map("recorded_by_id") @db.Uuid
+  recordedBy    User?   @relation("TestResultRecorder", fields: [recordedById], references: [id])
+  submittedById String? @map("submitted_by_id") @db.Uuid
+  submittedBy   User?   @relation("TestResultSubmitter", fields: [submittedById], references: [id])
+
+  reviewedById String?   @map("reviewed_by_id") @db.Uuid
+  reviewedBy   User?     @relation("TestResultReviewer", fields: [reviewedById], references: [id])
+  reviewedAt   DateTime? @map("reviewed_at")
+  reviewNote   String?   @map("review_note")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([studentId, subjectId])
+  @@map("test_result")
+}
+
+/// One uploaded file backing a school exam submission — a student may attach
+/// more than one (several pages of a report card, say), mirroring
+/// HomeworkSubmissionAttachment rather than the old single `attachmentUrl`.
+model TestResultAttachment {
+  id           String     @id @default(uuid(7)) @db.Uuid
+  testResultId String     @map("test_result_id") @db.Uuid
+  testResult   TestResult @relation(fields: [testResultId], references: [id], onDelete: Cascade)
+
+  url        String
+  fileName   String   @map("file_name")
+  uploadedAt DateTime @default(now()) @map("uploaded_at")
+
+  @@index([testResultId])
+  @@map("test_result_attachment")
+}
+
+/**
+ * ------------------------------------------------------------------
+ */
+/**
+ * Requests
+ */
+/**
+ * ------------------------------------------------------------------
+ */
+
+model MCApplication {
+  id            String @id @default(uuid(7)) @db.Uuid
+  applicantId   String @map("applicant_id") @db.Uuid
+  applicant     User   @relation("MCApplicant", fields: [applicantId], references: [id], onDelete: Cascade)
+  applicantRole Role   @map("applicant_role")
+
+  /// Set when a parent files on behalf of a child (5.4 MC assist).
+  onBehalfOfStudentId String? @map("on_behalf_of_student_id") @db.Uuid
+
+  categoryId String?     @map("category_id") @db.Uuid
+  category   MCCategory? @relation(fields: [categoryId], references: [id])
+
+  dateFrom      DateTime      @map("date_from") @db.Date
+  dateTo        DateTime      @map("date_to") @db.Date
+  /// Half days matter: an emergency at lunchtime costs half a day's leave and
+  /// only affects the afternoon's classes.
+  dayPart       DayPart       @default(FULL) @map("day_part")
+  reason        String
+  attachmentUrl String?       @map("attachment_url")
+  status        RequestStatus @default(PENDING)
+
+  /// Which balance this comes out of. Null for students, who have no
+  /// entitlement — only staff leave is counted and deducted.
+  leaveTypeId String?    @map("leave_type_id") @db.Uuid
+  leaveType   LeaveType? @relation(fields: [leaveTypeId], references: [id])
+
+  /// Working days this absence consumes, half-days included. Computed on
+  /// approval and stored, so a later change to the calendar cannot silently
+  /// rewrite history.
+  daysDeducted Decimal? @map("days_deducted") @db.Decimal(4, 1)
+
+  reviewedById String?   @map("reviewed_by_id") @db.Uuid
+  reviewedBy   User?     @relation("MCReviewer", fields: [reviewedById], references: [id])
+  reviewedAt   DateTime? @map("reviewed_at")
+  reviewNote   String?   @map("review_note")
+
+  /// Set when the system rejected it because the requested date arrived with
+  /// nobody having acted on it.
+  autoRejected Boolean @default(false) @map("auto_rejected")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  cover MCCover[]
+
+  @@index([status, createdAt])
+  @@index([applicantId])
+  @@map("mc_application")
+}
+
+/// Morning, afternoon, or the whole day.
+enum DayPart {
+  FULL
+  AM
+  PM
+}
+
+/// A category of staff leave with its own yearly entitlement.
+model LeaveType {
+  id    String @id @default(uuid(7)) @db.Uuid
+  code  String @unique
+  label String
+
+  /// Days granted per year. Zero means unlimited-but-unpaid.
+  defaultDays      Decimal @default(0) @map("default_days") @db.Decimal(4, 1)
+  /// Whether taking it costs the person pay.
+  isPaid           Boolean @default(true) @map("is_paid")
+  /// Emergency and medical leave can be filed after the fact.
+  allowsBackdating Boolean @default(false) @map("allows_backdating")
+
+  sortOrder Int     @default(0) @map("sort_order")
+  isActive  Boolean @default(true) @map("is_active")
+
+  balances   LeaveBalance[]
+  mcRequests MCApplication[]
+
+  @@map("leave_type")
+}
+
+/// One person's entitlement and usage for one leave type in one year.
+model LeaveBalance {
+  id     String @id @default(uuid(7)) @db.Uuid
+  userId String @map("user_id") @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  leaveTypeId String    @map("leave_type_id") @db.Uuid
+  leaveType   LeaveType @relation(fields: [leaveTypeId], references: [id])
+
+  year     Int
+  /// Granted for the year, which may differ from the type's default after a
+  /// promotion or a carry-over.
+  entitled Decimal @db.Decimal(4, 1)
+  /// Approved and deducted so far.
+  used     Decimal @default(0) @db.Decimal(4, 1)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([userId, leaveTypeId, year])
+  @@index([userId, year])
+  @@map("leave_balance")
+}
+
+/// Who is covering a session while its usual tutor is away.
+model MCCover {
+  id              String        @id @default(uuid(7)) @db.Uuid
+  mcApplicationId String        @map("mc_application_id") @db.Uuid
+  mcApplication   MCApplication @relation(fields: [mcApplicationId], references: [id], onDelete: Cascade)
+
+  classSessionId String       @map("class_session_id") @db.Uuid
+  classSession   ClassSession @relation(fields: [classSessionId], references: [id], onDelete: Cascade)
+
+  /// Null until an admin assigns someone.
+  coverTutorId String?       @map("cover_tutor_id") @db.Uuid
+  coverTutor   TutorProfile? @relation("CoverTutor", fields: [coverTutorId], references: [id])
+
+  assignedById String?   @map("assigned_by_id") @db.Uuid
+  assignedAt   DateTime? @map("assigned_at")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  requests MCCoverRequest[]
+
+  @@unique([mcApplicationId, classSessionId])
+  @@index([coverTutorId])
+  @@map("mc_cover")
+}
+
+/**
+ * A student asking to move from one slot of a subject to another slot of the
+ * SAME subject — different from Enrolment (a subject they are not yet in)
+ * and different from ReplacementClassRequest (one missed session, not a
+ * standing weekly change). Self-service was considered and rejected: a swap
+ * changes what a student is committed to every week going forward, so it
+ * goes through the same admin sign-off as everything else that reshapes a
+ * timetable, with the front desk able to catch anything odd before it lands.
+ */
+model ClassChangeRequest {
+  id        String         @id @default(uuid(7)) @db.Uuid
+  studentId String         @map("student_id") @db.Uuid
+  student   StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  fromCourseOfferingId String         @map("from_course_offering_id") @db.Uuid
+  fromCourseOffering   CourseOffering @relation("ClassChangeFrom", fields: [fromCourseOfferingId], references: [id])
+
+  toCourseOfferingId String         @map("to_course_offering_id") @db.Uuid
+  toCourseOffering   CourseOffering @relation("ClassChangeTo", fields: [toCourseOfferingId], references: [id])
+
+  reason String
+
+  status       RequestStatus @default(PENDING)
+  reviewedById String?       @map("reviewed_by_id") @db.Uuid
+  reviewedBy   User?         @relation("ClassChangeReviewer", fields: [reviewedById], references: [id])
+  reviewedAt   DateTime?     @map("reviewed_at")
+  reviewNote   String?       @map("review_note")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([status, createdAt])
+  @@index([studentId, status])
+  @@map("class_change_request")
+}
+
+model ReplacementClassRequest {
+  id                String       @id @default(uuid(7)) @db.Uuid
+  originalSessionId String       @map("original_session_id") @db.Uuid
+  originalSession   ClassSession @relation(fields: [originalSessionId], references: [id], onDelete: Cascade)
+
+  requestedById String @map("requested_by_id") @db.Uuid
+  requestedBy   User   @relation("ReplacementRequester", fields: [requestedById], references: [id])
+
+  proposedDate      DateTime @map("proposed_date") @db.Date
+  proposedStartTime Int      @map("proposed_start_time")
+  proposedEndTime   Int      @map("proposed_end_time")
+  /// Null means "keep the class's usual room" — a requester isn't forced
+  /// to pick one just because other rooms happen to be free that day.
+  proposedRoom      String?  @map("proposed_room")
+  reason            String?
+
+  status       RequestStatus @default(PENDING)
+  reviewedById String?       @map("reviewed_by_id") @db.Uuid
+  reviewedBy   User?         @relation("ReplacementReviewer", fields: [reviewedById], references: [id])
+  reviewedAt   DateTime?     @map("reviewed_at")
+  reviewNote   String?       @map("review_note")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([status, createdAt])
+  @@map("replacement_class_request")
+}
+
+/**
+ * A student's one-time makeup for a single class they'll miss — distinct
+ * from ReplacementClassRequest (which moves the whole class for everyone)
+ * and from ClassChangeRequest (a permanent move to a different slot).
+ * Approval doesn't touch either session by itself; the actual attendance
+ * credit happens when the student is marked present at the substitute
+ * session (see markAttendance / markAttendanceByCode), which then also
+ * writes the original session's Attendance row to PRESENT.
+ */
+model SessionReplacementRequest {
+  id        String         @id @default(uuid(7)) @db.Uuid
+  studentId String         @map("student_id") @db.Uuid
+  student   StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  originalSessionId String       @map("original_session_id") @db.Uuid
+  originalSession   ClassSession @relation("SessionReplacementOriginal", fields: [originalSessionId], references: [id], onDelete: Cascade)
+
+  substituteSessionId String       @map("substitute_session_id") @db.Uuid
+  substituteSession   ClassSession @relation("SessionReplacementSubstitute", fields: [substituteSessionId], references: [id], onDelete: Cascade)
+
+  reason String
+
+  status       RequestStatus @default(PENDING)
+  reviewedById String?       @map("reviewed_by_id") @db.Uuid
+  reviewedBy   User?         @relation("SessionReplacementReviewer", fields: [reviewedById], references: [id])
+  reviewedAt   DateTime?     @map("reviewed_at")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([studentId, status])
+  @@index([substituteSessionId, status])
+  @@map("session_replacement_request")
+}
+
+/// A known, planned closure — public holidays, term breaks. Expected well in
+/// advance, so the term calendar is built around it rather than disrupted by
+/// it: nothing gets billed for it and nothing needs making up, the same way
+/// a Sunday doesn't.
+///
+/// An unplanned closure of the center itself — reconstruction, a burst pipe,
+/// a haze/flood closure. Unlike a public holiday, a family is still paying
+/// for whatever class was supposed to happen that day, so it needs a
+/// replacement — creating one of these cancels every session scheduled that
+/// date and prompts the tutor to propose a makeup.
+enum HolidayType {
+  PUBLIC_HOLIDAY
+  CENTER_CLOSURE
+}
+
+/**
+ * Center-wide non-working dates — public holidays, term breaks, or an
+ * unplanned closure like reconstruction, whatever an admin marks out.
+ * Replacement classes can't be proposed to land on one of these (or a
+ * Sunday, checked separately) since nobody would be there to teach or
+ * attend it.
+ */
+model Holiday {
+  id    String      @id @default(uuid(7)) @db.Uuid
+  date  DateTime    @unique @db.Date
+  label String
+  type  HolidayType @default(PUBLIC_HOLIDAY)
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("holiday")
+}
+
+/**
+ * ------------------------------------------------------------------
+ */
+/**
+ * Billing — no gateway in v1 (Section 8), payments recorded by hand
+ */
+/**
+ * ------------------------------------------------------------------
+ */
+
+model Invoice {
+  id            String         @id @default(uuid(7)) @db.Uuid
+  invoiceNumber String         @unique @map("invoice_number")
+  studentId     String         @map("student_id") @db.Uuid
+  student       StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  /// Billing period, e.g. "2026-08".
+  period   String
+  issuedOn DateTime @default(now()) @map("issued_on") @db.Date
+  dueDate  DateTime @map("due_date") @db.Date
+
+  subtotal       Decimal @db.Decimal(10, 2)
+  discountAmount Decimal @default(0) @map("discount_amount") @db.Decimal(10, 2)
+  taxRate        Decimal @default(0) @map("tax_rate") @db.Decimal(5, 2)
+  taxAmount      Decimal @default(0) @map("tax_amount") @db.Decimal(10, 2)
+  total          Decimal @db.Decimal(10, 2)
+  currency       String  @default("MYR")
+
+  status InvoiceStatus @default(UNPAID)
+  paidAt DateTime?     @map("paid_at")
+
+  /// Raised by the auto-bill cron rather than an admin clicking through New
+  /// Invoice. Drives the bell notification and the badge on Fee Management —
+  /// an admin who never touched a button still needs to know a batch landed.
+  autoBilled Boolean @default(false) @map("auto_billed")
+
+  /// Chasing a late payment. Kept on the invoice so an admin can see whether
+  /// the family has already been contacted, and how often.
+  lastRemindedAt DateTime? @map("last_reminded_at")
+  reminderCount  Int       @default(0) @map("reminder_count")
+  /// Free-text trail for manual adjustments.
+  note           String?
+
+  createdById String? @map("created_by_id") @db.Uuid
+  createdBy   User?   @relation("InvoiceCreatedBy", fields: [createdById], references: [id])
+
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  lines        InvoiceLine[]
+  payments     Payment[]
+  reminderLogs InvoiceReminderLog[]
+
+  /// The exact admin-configured charges (global + per-invoice) baked in at
+  /// creation time, as [{label, amount}]. Null on invoices raised before this
+  /// existed — the PDF route falls back to computing from current global
+  /// settings for those. Storing it here rather than recomputing on every
+  /// PDF download is what makes "once selected, the setting for that invoice
+  /// is fixed" literally true even after an admin later changes the global
+  /// charges list.
+  chargesSnapshot Json? @map("charges_snapshot")
+
+  @@unique([studentId, period])
+  @@index([status, dueDate])
+  @@map("invoice")
+}
+
+/// A student opted into recurring monthly billing (Fee Management → New
+/// Invoice → "Whole Year") instead of a one-off invoice. Every period while
+/// active, the auto-bill cron re-derives that month's charge lines from the
+/// student's *current* enrolment + transport, then applies this schedule's
+/// own charges on top — so a subject dropped in month 4 is reflected in
+/// month 5's bill, but the discount/tax configuration the admin locked in
+/// stays fixed regardless of later changes to the global charges list.
+model InvoiceSchedule {
+  id        String         @id @default(uuid(7)) @db.Uuid
+  studentId String         @unique @map("student_id") @db.Uuid
+  student   StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  /// This student's own charge overrides, same shape as the global
+  /// `invoice_charges` setting — [{id, label, mode, value, direction,
+  /// enabled}]. Applied in addition to whichever global charges are enabled
+  /// at billing time, unless the admin already pushed a charge into the
+  /// global list via "Apply to All Invoices" instead.
+  charges Json
+
+  /// Counts down by one each period billed. Reaching 0 deactivates the
+  /// schedule automatically — a year is 12 invoices, not an open-ended
+  /// subscription.
+  monthsRemaining  Int     @map("months_remaining")
+  active           Boolean @default(true)
+  /// The last period ("YYYY-MM") this schedule actually billed, so the cron
+  /// run never double-bills a student within the same month.
+  lastBilledPeriod String? @map("last_billed_period")
+
+  createdById String?  @map("created_by_id") @db.Uuid
+  createdBy   User?    @relation("InvoiceScheduleCreatedBy", fields: [createdById], references: [id])
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@map("invoice_schedule")
+}
+
+model InvoiceLine {
+  id        String  @id @default(uuid(7)) @db.Uuid
+  invoiceId String  @map("invoice_id") @db.Uuid
+  invoice   Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  description String
+
+  courseOfferingId String?         @map("course_offering_id") @db.Uuid
+  courseOffering   CourseOffering? @relation(fields: [courseOfferingId], references: [id])
+
+  quantity   Int     @default(1)
+  unitAmount Decimal @map("unit_amount") @db.Decimal(10, 2)
+  lineTotal  Decimal @map("line_total") @db.Decimal(10, 2)
+
+  @@index([invoiceId])
+  @@index([courseOfferingId])
+  @@map("invoice_line")
+}
+
+/// One entry per time an admin clicked "Log a Reminder" — the full history
+/// behind `Invoice.reminderCount`/`lastRemindedAt`, which only ever kept the
+/// running total and the most recent moment. Feeds the Log History timeline
+/// on the invoice detail page.
+model InvoiceReminderLog {
+  id        String  @id @default(uuid(7)) @db.Uuid
+  invoiceId String  @map("invoice_id") @db.Uuid
+  invoice   Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  remindedAt DateTime @default(now()) @map("reminded_at")
+
+  loggedById String? @map("logged_by_id") @db.Uuid
+  loggedBy   User?   @relation("InvoiceReminderLoggedBy", fields: [loggedById], references: [id])
+
+  @@index([invoiceId])
+  @@map("invoice_reminder_log")
+}
+
+model Payment {
+  id        String  @id @default(uuid(7)) @db.Uuid
+  invoiceId String  @map("invoice_id") @db.Uuid
+  invoice   Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  amount Decimal @db.Decimal(10, 2)
+
+  paymentMethodId String        @map("payment_method_id") @db.Uuid
+  paymentMethod   PaymentMethod @relation(fields: [paymentMethodId], references: [id])
+
+  /// Bank reference / receipt number. Never card or account numbers (Section 8).
+  reference  String?
+  receivedOn DateTime @default(now()) @map("received_on") @db.Date
+  note       String?
+
+  recordedById String @map("recorded_by_id") @db.Uuid
+  recordedBy   User   @relation("PaymentRecordedBy", fields: [recordedById], references: [id])
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([invoiceId])
+  @@map("payment")
+}
+
+/**
+ * ------------------------------------------------------------------
+ */
+/**
+ * Transport
+ */
+/**
+ * ------------------------------------------------------------------
+ */
+
+model TransportRoute {
+  id       String         @id @default(uuid(7)) @db.Uuid
+  driverId String?        @map("driver_id") @db.Uuid
+  driver   DriverProfile? @relation(fields: [driverId], references: [id])
+
+  name        String  @unique
+  code        String? @unique
+  areasServed String  @map("areas_served")
+  /// Charged per student per month, on top of class fees.
+  monthlyFee  Decimal @default(0) @map("monthly_fee") @db.Decimal(10, 2)
+  isActive    Boolean @default(true) @map("is_active")
+
+  /// Minutes from midnight — the window this route's driver actually passes
+  /// through the area in. A student's preferred pickup time is checked
+  /// against this rather than being a free choice (null = no window set,
+  /// e.g. a newly created route the admin hasn't scheduled yet).
+  pickupWindowStart Int? @map("pickup_window_start")
+  pickupWindowEnd   Int? @map("pickup_window_end")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  reservations TransportReservation[]
+  requestedBy  RouteChangeRequest[]   @relation("RequestedRoute")
+  currentFor   RouteChangeRequest[]   @relation("CurrentRoute")
+
+  @@map("transport_route")
+}
+
+model TransportReservation {
+  id        String         @id @default(uuid(7)) @db.Uuid
+  studentId String         @map("student_id") @db.Uuid
+  student   StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  routeId   String         @map("route_id") @db.Uuid
+  route     TransportRoute @relation(fields: [routeId], references: [id], onDelete: Cascade)
+
+  pickupAddress  String  @map("pickup_address")
+  /// Minutes from midnight.
+  pickupTime     Int     @map("pickup_time")
+  dropoffAddress String? @map("dropoff_address")
+  notes          String?
+
+  status ReservationStatus @default(ACTIVE)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  logs PickupDropLog[]
+
+  @@unique([studentId, routeId])
+  @@index([routeId, status])
+  @@map("transport_reservation")
+}
+
+model DriverAvailability {
+  id       String        @id @default(uuid(7)) @db.Uuid
+  driverId String        @map("driver_id") @db.Uuid
+  driver   DriverProfile @relation(fields: [driverId], references: [id], onDelete: Cascade)
+
+  dayOfWeek Int @map("day_of_week")
+  startTime Int @map("start_time")
+  endTime   Int @map("end_time")
+
+  @@unique([driverId, dayOfWeek, startTime])
+  @@map("driver_availability")
+}
+
+/// Foreground pings only (6.2.6). Rows older than 24h are purged on write —
+/// a "last known location" cache, not a location history.
+model DriverLocationPing {
+  id       String        @id @default(uuid(7)) @db.Uuid
+  driverId String        @map("driver_id") @db.Uuid
+  driver   DriverProfile @relation(fields: [driverId], references: [id], onDelete: Cascade)
+
+  lat            Float
+  lng            Float
+  accuracyMeters Float?   @map("accuracy_meters")
+  timestamp      DateTime @default(now()) @map("recorded_at")
+
+  @@index([driverId, timestamp])
+  @@map("driver_location_ping")
+}
+
+model PickupDropLog {
+  id            String               @id @default(uuid(7)) @db.Uuid
+  reservationId String               @map("reservation_id") @db.Uuid
+  reservation   TransportReservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+
+  type      PickupDropType
+  timestamp DateTime       @default(now()) @map("occurred_at")
+  note      String?
+
+  markedById String @map("marked_by_id") @db.Uuid
+  markedBy   User   @relation("PickupDropMarkedBy", fields: [markedById], references: [id])
+
+  @@index([reservationId, timestamp])
+  @@map("pickup_drop_log")
+}
+
+/**
+ * ------------------------------------------------------------------
+ */
+/**
+ * Messaging & settings
+ */
+/**
+ * ------------------------------------------------------------------
+ */
+
+/// 5.4 Tutor follow-up: one thread per (parent, student, tutor).
+model MessageThread {
+  id        String         @id @default(uuid(7)) @db.Uuid
+  parentId  String         @map("parent_id") @db.Uuid
+  parent    ParentProfile  @relation(fields: [parentId], references: [id], onDelete: Cascade)
+  studentId String         @map("student_id") @db.Uuid
+  student   StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  tutorId   String         @map("tutor_id") @db.Uuid
+  tutor     TutorProfile   @relation(fields: [tutorId], references: [id], onDelete: Cascade)
+
+  subject   String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  /// Muted from the tutor's side only — a parent's own view of the thread
+  /// is unaffected. There is exactly one tutor per thread, so this needs no
+  /// per-user join table the way a group chat would.
+  mutedByTutor Boolean @default(false) @map("muted_by_tutor")
+
+  messages Message[]
+
+  @@unique([parentId, studentId, tutorId])
+  @@map("message_thread")
+}
+
+model Message {
+  id       String        @id @default(uuid(7)) @db.Uuid
+  threadId String        @map("thread_id") @db.Uuid
+  thread   MessageThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  senderId String        @map("sender_id") @db.Uuid
+  sender   User          @relation("MessageSender", fields: [senderId], references: [id])
+
+  body        String
+  attachments MessageAttachment[]
+  /// Set once the recipient's client has fetched this message — the "2 grey
+  /// ticks" state, distinct from `readAt`'s "2 blue ticks".
+  deliveredAt DateTime?           @map("delivered_at")
+  readAt      DateTime?           @map("read_at")
+  editedAt    DateTime?           @map("edited_at")
+  /// Soft delete — kept as a tombstone rather than removed, same as a
+  /// Stream comment, so the timeline doesn't leave an unexplained gap.
+  deletedAt   DateTime?           @map("deleted_at")
+  pins        MessagePin[]
+  createdAt   DateTime            @default(now()) @map("created_at")
+
+  /// Pinned references to any of the sender's own pending requests (a class
+  /// change, replacement, reschedule, or MC application) — lets the
+  /// recipient jump straight to the right admin approval screen instead of
+  /// being told about it in prose. A message may carry more than one.
+  pings MessagePing[]
+
+  @@index([threadId, createdAt])
+  @@map("message")
+}
+
+/// One pinged request on a Message — see Message.pings.
+model MessagePing {
+  id        String  @id @default(uuid(7)) @db.Uuid
+  messageId String  @map("message_id") @db.Uuid
+  message   Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  pingType PingRequestType @map("ping_type")
+  pingId   String          @map("ping_id") @db.Uuid
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([messageId])
+  @@map("message_ping")
+}
+
+/// One uploaded file on a message — a sender may attach more than one, and
+/// may add or remove attachments later while editing (see editMessage).
+model MessageAttachment {
+  id        String  @id @default(uuid(7)) @db.Uuid
+  messageId String  @map("message_id") @db.Uuid
+  message   Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  url        String
+  fileName   String   @map("file_name")
+  uploadedAt DateTime @default(now()) @map("uploaded_at")
+
+  @@index([messageId])
+  @@map("message_attachment")
+}
+
+/// A message pinned by one particular thread participant — not shared, so a
+/// parent pinning a message doesn't pin it for the tutor (or student) on the
+/// other end, same as everything else scoped to "my own view" in this app.
+model MessagePin {
+  id        String  @id @default(uuid(7)) @db.Uuid
+  messageId String  @map("message_id") @db.Uuid
+  message   Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  userId    String  @map("user_id") @db.Uuid
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  pinnedAt DateTime @default(now()) @map("pinned_at")
+
+  @@unique([messageId, userId])
+  @@index([userId])
+  @@map("message_pin")
+}
+
+/// A support-style thread between one non-admin user (tutor, parent, or
+/// student) and admin — unlike MessageThread this is a straight 1:1, keyed
+/// on the other party alone, since "admin" isn't a single account but every
+/// admin shares the one inbox.
+model AdminThread {
+  id          String @id @default(uuid(7)) @db.Uuid
+  otherUserId String @unique @map("other_user_id") @db.Uuid
+  otherUser   User   @relation("AdminThreadOtherUser", fields: [otherUserId], references: [id], onDelete: Cascade)
+
+  mutedByAdmin Boolean  @default(false) @map("muted_by_admin")
+  mutedByOther Boolean  @default(false) @map("muted_by_other")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  messages AdminMessage[]
+
+  @@map("admin_thread")
+}
+
+model AdminMessage {
+  id       String      @id @default(uuid(7)) @db.Uuid
+  threadId String      @map("thread_id") @db.Uuid
+  thread   AdminThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  senderId String      @map("sender_id") @db.Uuid
+  sender   User        @relation("AdminMessageSender", fields: [senderId], references: [id])
+
+  body        String
+  attachments AdminMessageAttachment[]
+  deliveredAt DateTime?                @map("delivered_at")
+  readAt      DateTime?                @map("read_at")
+  editedAt    DateTime?                @map("edited_at")
+  deletedAt   DateTime?                @map("deleted_at")
+  createdAt   DateTime                 @default(now()) @map("created_at")
+
+  /// Same "ping a pending request" reference as Message.pings.
+  pings AdminMessagePing[]
+
+  @@index([threadId, createdAt])
+  @@map("admin_message")
+}
+
+/// One pinged request on an AdminMessage — see AdminMessage.pings.
+model AdminMessagePing {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  adminMessageId String       @map("admin_message_id") @db.Uuid
+  adminMessage   AdminMessage @relation(fields: [adminMessageId], references: [id], onDelete: Cascade)
+
+  pingType PingRequestType @map("ping_type")
+  pingId   String          @map("ping_id") @db.Uuid
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([adminMessageId])
+  @@map("admin_message_ping")
+}
+
+model AdminMessageAttachment {
+  id        String       @id @default(uuid(7)) @db.Uuid
+  messageId String       @map("message_id") @db.Uuid
+  message   AdminMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  url        String
+  fileName   String   @map("file_name")
+  uploadedAt DateTime @default(now()) @map("uploaded_at")
+
+  @@index([messageId])
+  @@map("admin_message_attachment")
+}
+
+model SystemSetting {
+  key       String   @id
+  value     String
+  label     String?
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("system_setting")
+}
+
+/// Server-side errors, for the System Admin error log (Admin -> Error Log).
+/// `userId` is a plain snapshot, not a relation — the record has to survive
+/// the account it happened on being edited or removed later, same as
+/// LoginAttempt's identifier above.
+model ErrorLog {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  message   String
+  stack     String?
+  path      String?
+  /// "action" (caught inside a Server Action) or "request" (escaped all the
+  /// way to Next's own onRequestError hook).
+  source    String
+  userId    String?  @db.Uuid
+  userEmail String?  @map("user_email")
+  userRole  Role?    @map("user_role")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@map("error_log")
+}
+
+/// One row per SQL Terminal query attempt (Admin -> SQL Terminal), success
+/// or failure alike — the point of the audit trail is the SQL text itself,
+/// so a rejected or errored attempt is kept too, not just successful ones.
+model SqlTerminalQuery {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  userEmail  String   @map("user_email")
+  query      String
+  success    Boolean
+  error      String?
+  rowCount   Int?     @map("row_count")
+  durationMs Int      @map("duration_ms")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@map("sql_terminal_query")
+}
+
+/// Who an announcement is aimed at. ALL means every signed-in role.
+enum AnnounceAudience {
+  ALL
+  STUDENT
+  PARENT
+  TUTOR
+  DRIVER
+  ADMIN
+  /// Mirrors Role 1:1 — lib/queries/announcements.ts's audienceFor() casts
+  /// a user's Role straight across, so this must stay in lockstep with it.
+  SYSTEM_ADMIN
+}
+
+enum AnnounceTone {
+  INFO
+  WARNING
+  URGENT
+}
+
+/**
+ * A notice from the center: a driver off sick, a class cancelled, a holiday.
+ * Kept separate from Notification because one post is read by many people —
+ * storing a row per recipient would multiply the same sentence across hundreds
+ * of rows and make editing it impossible. Read state lives in
+ * AnnouncementRead instead.
+ */
+model Announcement {
+  id    String @id @default(uuid(7)) @db.Uuid
+  title String
+  body  String
+
+  tone      AnnounceTone       @default(INFO)
+  audiences AnnounceAudience[] @default([ALL])
+
+  /// Stops showing once this passes. Null means it stays until taken down.
+  expiresAt DateTime? @map("expires_at")
+  isPinned  Boolean   @default(false) @map("is_pinned")
+
+  postedById String @map("posted_by_id") @db.Uuid
+  postedBy   User   @relation("AnnouncementAuthor", fields: [postedById], references: [id])
+
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  reads AnnouncementRead[]
+
+  @@index([createdAt])
+  @@map("announcement")
+}
+
+model AnnouncementRead {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  announcementId String       @map("announcement_id") @db.Uuid
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+
+  userId String @map("user_id") @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// Null until this reader actually opens the notice — a row can now exist
+  /// purely because they pinned it, before they've read it.
+  readAt DateTime? @map("read_at")
+  /// This reader's own pin, separate from the admin's centre-wide isPinned —
+  /// personal pins sort ahead of everything else on that reader's board only.
+  pinned Boolean   @default(false)
+
+  @@unique([announcementId, userId])
+  @@map("announcement_read")
+}
+
+/**
+ * A tutor volunteering to cover somebody else's class.
+ * Cover cannot simply be assigned: the stand-in is paid for it and has to be
+ * free at that hour, so agreement comes first. This is the system's version of
+ * that conversation — the tutor sees the gap, checks their own timetable, and
+ * applies; the admin then approves, which is what actually fills the slot.
+ */
+model MCCoverRequest {
+  id      String  @id @default(uuid(7)) @db.Uuid
+  coverId String  @map("cover_id") @db.Uuid
+  cover   MCCover @relation(fields: [coverId], references: [id], onDelete: Cascade)
+
+  tutorId String       @map("tutor_id") @db.Uuid
+  tutor   TutorProfile @relation("CoverApplicant", fields: [tutorId], references: [id], onDelete: Cascade)
+
+  status RequestStatus @default(PENDING)
+  note   String?
+
+  reviewedById String?   @map("reviewed_by_id") @db.Uuid
+  reviewedAt   DateTime? @map("reviewed_at")
+  reviewNote   String?   @map("review_note")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([coverId, tutorId])
+  @@index([status])
+  @@map("mc_cover_request")
+}
+
+/**
+ * A driver asking to be moved to a different route.
+ * Routes are assigned by the center, but the driver is the one who knows the
+ * roads, the traffic and how far it is from home — so the request comes from
+ * them and the decision stays with the admin.
+ */
+model RouteChangeRequest {
+  id       String        @id @default(uuid(7)) @db.Uuid
+  driverId String        @map("driver_id") @db.Uuid
+  driver   DriverProfile @relation(fields: [driverId], references: [id], onDelete: Cascade)
+
+  /// The route they want. Null means "take me off this one".
+  requestedRouteId String?         @map("requested_route_id") @db.Uuid
+  requestedRoute   TransportRoute? @relation("RequestedRoute", fields: [requestedRouteId], references: [id])
+
+  currentRouteId String?         @map("current_route_id") @db.Uuid
+  currentRoute   TransportRoute? @relation("CurrentRoute", fields: [currentRouteId], references: [id])
+
+  reason String
+  status RequestStatus @default(PENDING)
+
+  reviewedById String?   @map("reviewed_by_id") @db.Uuid
+  reviewedAt   DateTime? @map("reviewed_at")
+  reviewNote   String?   @map("review_note")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([status])
+  @@map("route_change_request")
+}

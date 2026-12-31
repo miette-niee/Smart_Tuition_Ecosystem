@@ -1,0 +1,1448 @@
+@import "tailwindcss";
+
+/*
+ * Design tokens — Section 4 of the build spec.
+ * Every colour, radius and font size in the app comes from here.
+ * Do not write raw hex values in components.
+ *
+ * Note: Tailwind v4 is CSS-first, so tokens live in this @theme block rather
+ * than in tailwind.config.ts (which v4 no longer requires).
+ */
+@theme {
+  /* 4.1 Base palette */
+  --color-bg: #ffffff;
+  --color-page: #ffffff;
+  --color-surface: #fafafa;
+  --color-field: #fcfcfc;
+  --color-header: #f4f4f5;
+  --color-raised: #ffffff;
+  --color-control: #ffffff;
+  --color-control-hover: #fafafa;
+  --color-subcard: #fafafa;
+  --color-subcard-hover: #f4f4f5;
+  --tint-strength: 10%;
+  --tint-hover-strength: 15%;
+  --color-border: #e4e4e7;
+  --color-primary: #18181b; /* headings, body */
+  --color-secondary: #71717a; /* labels, captions, muted text */
+  --color-action: #18181b; /* primary buttons — near-black, never a bright accent */
+  --color-action-text: #ffffff;
+  --color-action-hover: #27272a;
+  --color-on-fill: #ffffff;
+  --pop-shade: rgb(15 23 42 / 0.06);
+  --pop-light: rgb(255 255 255 / 0.8);
+  --shadow-pop:
+    -1px -1px 2px var(--pop-light),
+    1px 1px 2px var(--pop-shade),
+    3px 3px 6px var(--pop-shade);
+
+  /* Status colours — semantic state badges ONLY (attendance, payment, MC). Never decorative. */
+  --color-success: #16a34a;
+  --color-success-fill: #16a34a;
+  --color-error-fill: #dc2626;
+  --color-warning: #d97706;
+  --color-error: #dc2626;
+  /* Between warning and error — a status that's concerning but not yet the
+   * severity error implies (e.g. unpaid vs. overdue on the revenue chart). */
+  --color-caution: #ea580c;
+
+  /* Tinted status backgrounds, derived from the status hues above. */
+  --color-success-surface: #f0fdf4;
+  --color-bubble-own: #dcfce7;
+  --color-warning-surface: #fffbeb;
+  --color-error-surface: #fef2f2;
+  --color-caution-surface: #fff7ed;
+
+  /* 4.2 Typography — single family, no display/serif pairing */
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+
+  /* 4.3 Corner radius: 8px on cards/inputs/buttons, 6px on badges */
+  --radius-md: 6px;
+  --radius-lg: 8px;
+
+  --color-tint-blue: #3b82f6;
+  --color-tint-amber: #f59e0b;
+  --color-tint-violet: #8b5cf6;
+  --color-tint-sky: #0ea5e9;
+  --color-tint-fuchsia: #d946ef;
+  --color-tint-indigo: #6366f1;
+  --color-class-surface: color-mix(in srgb, var(--color-tint-blue) 18%, var(--color-bg));
+
+  --animate-drawer-in-right: drawer-in-right 220ms cubic-bezier(0.32, 0.72, 0, 1);
+  --animate-pop-in: pop-in 140ms ease-out;
+  --animate-envelope-swap: envelope-swap 420ms cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  --animate-slash-draw: slash-draw 380ms cubic-bezier(0.65, 0, 0.35, 1) both;
+
+  @keyframes slash-draw {
+    from {
+      stroke-dashoffset: 29;
+    }
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+
+  @keyframes envelope-swap {
+    from {
+      opacity: 0;
+      transform: translateY(3px) rotate(-14deg) scale(0.6);
+    }
+    60% {
+      opacity: 1;
+      transform: rotate(6deg) scale(1.15);
+    }
+    to {
+      transform: none;
+    }
+  }
+
+  @keyframes drawer-in-right {
+    from {
+      transform: translateX(100%);
+    }
+    to {
+      transform: translateX(0);
+    }
+  }
+
+  @keyframes pop-in {
+    from {
+      opacity: 0;
+      transform: translateY(-4px) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+
+:root[data-theme="dark"] {
+  --color-bg: #262624;
+  --color-page: #141413;
+  --color-surface: #30302e;
+  --color-field: #1e1e1c;
+  --color-header: #33332f;
+  --color-raised: #3a3a37;
+  --color-control: #34342f;
+  --color-control-hover: #41413c;
+  --color-subcard: #2f2f2c;
+  --color-subcard-hover: #3a3a37;
+  --tint-strength: 20%;
+  --tint-hover-strength: 28%;
+  --color-border: #383835;
+  --color-primary: #fdfcf9;
+  --color-secondary: #c4c1b8;
+  --color-action: #55554f;
+  --color-action-text: #fdfcf9;
+  --color-action-hover: #62625b;
+  --color-on-fill: #1f1e1d;
+  --pop-shade: rgb(0 0 0 / 0.4);
+  --pop-light: rgb(255 255 255 / 0.04);
+  --color-success: #6bd99a;
+  --color-success-fill: #15803d;
+  --color-error-fill: #b91c1c;
+  --color-warning: #f5c15a;
+  --color-error: #fa9a8c;
+  --color-caution: #f7a878;
+  --color-success-surface: #2a4031;
+  --color-bubble-own: #1d5c38;
+  --color-warning-surface: #463a20;
+  --color-error-surface: #4a2f2a;
+  --color-caution-surface: #483424;
+  --card-elevation:
+    inset 0 1px 0 rgb(255 255 255 / 0.04),
+    0 1px 2px rgb(0 0 0 / 0.35),
+    0 12px 28px -16px rgb(0 0 0 / 0.6);
+  --page-glow:
+    radial-gradient(1100px 520px at 12% -8%, rgb(232 176 75 / 0.09), transparent 70%),
+    radial-gradient(900px 480px at 100% 0%, rgb(92 201 138 / 0.06), transparent 70%);
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] {
+    --color-bg: #262624;
+    --color-page: #141413;
+    --color-surface: #30302e;
+    --color-field: #1e1e1c;
+    --color-header: #33332f;
+    --color-raised: #3a3a37;
+    --color-control: #34342f;
+    --color-control-hover: #41413c;
+    --color-subcard: #2f2f2c;
+    --color-subcard-hover: #3a3a37;
+    --tint-strength: 20%;
+    --tint-hover-strength: 28%;
+    --color-border: #383835;
+    --color-primary: #fdfcf9;
+    --color-secondary: #c4c1b8;
+    --color-action: #55554f;
+    --color-action-text: #fdfcf9;
+    --color-action-hover: #62625b;
+    --color-on-fill: #1f1e1d;
+    --pop-shade: rgb(0 0 0 / 0.4);
+    --pop-light: rgb(255 255 255 / 0.04);
+    --color-success: #6bd99a;
+    --color-success-fill: #15803d;
+    --color-error-fill: #b91c1c;
+    --color-warning: #f5c15a;
+    --color-error: #fa9a8c;
+    --color-caution: #f7a878;
+    --color-success-surface: #2a4031;
+    --color-bubble-own: #1d5c38;
+    --color-warning-surface: #463a20;
+    --color-error-surface: #4a2f2a;
+    --color-caution-surface: #483424;
+    --card-elevation:
+      inset 0 1px 0 rgb(255 255 255 / 0.04),
+      0 1px 2px rgb(0 0 0 / 0.35),
+      0 12px 28px -16px rgb(0 0 0 / 0.6);
+    --page-glow:
+      radial-gradient(1100px 520px at 12% -8%, rgb(232 176 75 / 0.09), transparent 70%),
+      radial-gradient(900px 480px at 100% 0%, rgb(92 201 138 / 0.06), transparent 70%);
+    color-scheme: dark;
+  }
+}
+
+:root[data-style="soft"] {
+  --color-page: #e9ecf1;
+  --color-bg: #e9ecf1;
+  --color-surface: #e1e5eb;
+  --color-field: #e1e5eb;
+  --color-header: #e1e5eb;
+  --color-raised: #e9ecf1;
+  --color-subcard: #e9ecf1;
+  --color-border: #d3d8e0;
+  --soft-light: #ffffff;
+  --soft-dark: #c3c9d3;
+}
+
+:root[data-style="soft"][data-theme="dark"] {
+  --color-page: #2b2b29;
+  --color-bg: #2b2b29;
+  --color-surface: #262624;
+  --color-field: #262624;
+  --color-header: #262624;
+  --color-raised: #2b2b29;
+  --color-subcard: #2b2b29;
+  --color-border: #383835;
+  --soft-light: #373734;
+  --soft-dark: #1c1c1a;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-style="soft"][data-theme="system"] {
+    --color-page: #2b2b29;
+    --color-bg: #2b2b29;
+    --color-surface: #262624;
+    --color-field: #262624;
+    --color-header: #262624;
+    --color-raised: #2b2b29;
+    --color-subcard: #2b2b29;
+    --color-border: #383835;
+    --soft-light: #373734;
+    --soft-dark: #1c1c1a;
+  }
+}
+
+@media (min-width: 640px) {
+  :root[data-style="soft"] .ui-card {
+    border-color: transparent;
+    box-shadow:
+      6px 6px 14px var(--soft-dark),
+      -6px -6px 14px var(--soft-light);
+  }
+
+  :root[data-style="soft"] .ui-card .ui-card {
+    box-shadow:
+      3px 3px 8px var(--soft-dark),
+      -3px -3px 8px var(--soft-light);
+  }
+}
+
+:root[data-style="soft"] .ui-field {
+  border-color: transparent;
+  background-color: var(--color-bg);
+  box-shadow:
+    inset 3px 3px 6px var(--soft-dark),
+    inset -3px -3px 6px var(--soft-light);
+}
+
+:root[data-style="soft"] .ui-btn:not(.bg-transparent):not(:disabled) {
+  border-color: transparent;
+  box-shadow:
+    4px 4px 9px var(--soft-dark),
+    -4px -4px 9px var(--soft-light);
+}
+
+:root[data-style="soft"] .ui-btn:not(.bg-transparent):not(:disabled):active,
+:root[data-style="soft"] [aria-pressed="true"].bg-raised {
+  border-color: transparent;
+  box-shadow:
+    inset 3px 3px 7px var(--soft-dark),
+    inset -3px -3px 7px var(--soft-light);
+}
+
+:where(.rounded-lg.border:has(> .ui-subject-backdrop)) {
+  background-color: color-mix(in srgb, var(--tint) var(--tint-strength), var(--color-subcard));
+  border-color: color-mix(in srgb, var(--tint) 35%, var(--color-border));
+}
+
+:where(.rounded-lg.border:has(> .ui-subject-backdrop)):is(:hover, [aria-pressed="true"]) {
+  background-color: color-mix(in srgb, var(--tint) var(--tint-hover-strength), var(--color-subcard));
+  border-color: color-mix(in srgb, var(--tint) 60%, var(--color-border));
+}
+
+@layer base {
+  :is(.overflow-x-auto, .overflow-auto).rounded-lg.border:has(> table > thead) {
+    max-height: calc(100dvh - 10rem);
+  }
+
+  :is(.overflow-x-auto, .overflow-auto).rounded-lg.border > table > thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background-color: var(--color-header);
+    box-shadow: inset 0 -1px var(--color-border);
+  }
+}
+
+@layer base {
+  /*
+   * 4.3 Elevation: a 1px border is the default separator, not a shadow.
+   * Tailwind v4 defaults `border` to currentColor, so anchor it to the token.
+   */
+  *,
+  ::after,
+  ::before {
+    border-color: var(--color-border);
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  .ui-card {
+    box-shadow: var(--card-elevation, none);
+  }
+
+  .ui-card .ui-card {
+    --card-bg: var(--color-subcard);
+  }
+
+  .ui-card
+    :where(
+      .rounded-lg.border:not(.ui-card, .ui-field, .ui-btn, [class^="bg-"], [class*=" bg-"])
+    ) {
+    background-color: var(--color-subcard);
+  }
+
+  tbody > tr {
+    transition: background-color 150ms ease;
+  }
+
+  tbody > tr:hover {
+    background-color: color-mix(in srgb, var(--color-secondary) 5%, transparent);
+  }
+
+  ::selection {
+    background-color: var(--highlight, #facc15);
+    color: #18181b;
+  }
+
+  body {
+    background-color: var(--color-page);
+    background-image: var(--page-glow, none);
+    background-attachment: fixed;
+    color: var(--color-primary);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-weight: 600; /* 4.2 — 600 is reserved for headings */
+    line-height: 1.4;
+  }
+
+  /*
+   * No focus ring anywhere, on any element, by request — overrides the
+   * per-component `focus:ring-*`/`focus:outline-*` Tailwind utilities too
+   * (a couple of composers and OtpInput set their own; those are stripped
+   * at the call site since Tailwind's box-shadow-based `ring` isn't an
+   * `outline` this rule can reach).
+   */
+  *:focus,
+  *:focus-visible {
+    outline: none;
+  }
+
+  /*
+   * Chrome/Edge/Safari fill a recognized field (email, saved password) with
+   * a pale blue/yellow background and force black text via an internal
+   * user-agent style `-webkit-autofill` alone can't be turned off — only
+   * overridden. A huge inset box-shadow the same colour as the field paints
+   * over the browser's fill colour without touching the value underneath,
+   * and the absurdly long transition delay stops the fill colour from
+   * flashing back in for a moment on every keystroke (a known long-standing
+   * WebKit quirk with this exact technique).
+   */
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus,
+  input:-webkit-autofill:active {
+    -webkit-box-shadow: 0 0 0 1000px var(--color-bg) inset;
+    box-shadow: 0 0 0 1000px var(--color-bg) inset;
+    -webkit-text-fill-color: var(--color-primary);
+    caret-color: var(--color-primary);
+    transition: background-color 999999s ease-in-out 0s;
+  }
+
+  /*
+   * The browser's own accent colour (blue on Chromium) is the one spot of
+   * bright colour a checkbox/radio would otherwise carry into an app that's
+   * deliberately monochrome everywhere else (Button's own comment: "near-
+   * black, never a bright accent"). Same token every primary button uses.
+   */
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--color-action);
+  }
+
+  /*
+   * A native `<select>` renders its own OS/browser chrome by default —
+   * on some platforms that includes a focus treatment `outline` can't
+   * override at all, which is where a stray black border was coming from.
+   * Stripping the native appearance leaves only the border and outline this
+   * file defines.
+   */
+  select {
+    appearance: none;
+    -webkit-appearance: none;
+    -moz-appearance: none;
+  }
+
+  /*
+   * Tailwind v4's preflight resets buttons to `cursor: default`, which leaves
+   * every button in the app feeling inert on hover. Setting it once here also
+   * covers anything added later. A bare element selector is weaker than a
+   * utility class, so `cursor-default` on the modal backdrop still wins.
+   */
+  button:not(:disabled),
+  summary,
+  [role="button"]:not([aria-disabled="true"]),
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled),
+  select:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+@layer base {
+  /*
+   * Number inputs ship a browser spinner — a stacked pair of arrows that lands
+   * on top of the value and, in the pagination control, overlaps the "of N"
+   * beside it. Every number field in the app is typed or driven by its own
+   * buttons, so the spinner is chrome nobody uses.
+   */
+  input[type="number"] {
+    appearance: textfield;
+    -moz-appearance: textfield;
+  }
+
+  input[type="number"]::-webkit-outer-spin-button,
+  input[type="number"]::-webkit-inner-spin-button {
+    appearance: none;
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
+  input[type="time"]::-webkit-inner-spin-button {
+    appearance: none;
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
+  /* Figures line up in a column when every digit is the same width. */
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /*
+   * Hide scrollbar chrome everywhere, on every engine. Hiding just the
+   * arrow-button nubs (the previous approach) only ever worked in Chromium
+   * via ::-webkit-scrollbar-button, and even there some Windows browsers
+   * kept drawing them regardless. Scrolling itself is untouched — wheel,
+   * touch, drag and keyboard scrolling all still work identically, there is
+   * simply no visible track or thumb.
+   */
+  * {
+    scrollbar-width: none; /* Firefox */
+    -ms-overflow-style: none; /* legacy Edge */
+  }
+  ::-webkit-scrollbar {
+    display: none; /* Chromium, Safari */
+    width: 0;
+    height: 0;
+  }
+
+  /*
+   * Jumping to a message from the Pinned list (MessagesPanel) flashes its
+   * bubble once so the reader's eye lands on the right one — a single fade
+   * from the border-grey token back to whatever the bubble's own background
+   * already was, not a literal on/off blink. The animation only owns
+   * background-color while it's running; once it ends the element falls
+   * straight back to its normal Tailwind bg-* class, so this is safe to
+   * apply to any bubble regardless of its own tint.
+   */
+  @keyframes message-jump-flash {
+    0% {
+      background-color: var(--color-border);
+    }
+    100% {
+      background-color: transparent;
+    }
+  }
+  .message-jump-flash {
+    animation: message-jump-flash 1s ease-out;
+  }
+
+  /*
+   * MaintenanceBanner's scrolling text — the track holds two back-to-back
+   * copies of the message, and sliding exactly 50% (one copy's width) loops
+   * seamlessly into the second copy taking the first's place, so there is no
+   * jump-cut at the wrap point. Duration is set per-instance via the
+   * --marquee-duration custom property so message length controls speed.
+   */
+  @keyframes marquee {
+    from {
+      transform: translateX(0);
+    }
+    to {
+      transform: translateX(-50%);
+    }
+  }
+  .animate-marquee {
+    animation: marquee var(--marquee-duration, 20s) linear infinite;
+  }
+
+  @keyframes sign-quiz-timer {
+    0% {
+      transform: scaleX(1);
+      background-color: var(--color-success);
+    }
+    50% {
+      background-color: var(--color-success);
+    }
+    75% {
+      background-color: var(--color-warning);
+    }
+    100% {
+      transform: scaleX(0);
+      background-color: var(--color-error);
+    }
+  }
+  .sign-quiz-timer {
+    animation-name: sign-quiz-timer;
+    animation-timing-function: linear;
+    animation-fill-mode: forwards;
+    will-change: transform;
+  }
+
+  @keyframes sign-quiz-pop {
+    0% {
+      transform: scale(0.6);
+      opacity: 0;
+    }
+    60% {
+      transform: scale(1.08);
+      opacity: 1;
+    }
+    100% {
+      transform: scale(1);
+    }
+  }
+  .sign-quiz-pop {
+    animation: sign-quiz-pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  /*
+   * Modal's mobile bottom-sheet presentation slides up from off-screen
+   * instead of just appearing, matching a native sheet's entrance. Desktop
+   * drops this animation entirely (Modal switches back to a centered
+   * dialog there, where an instant appearance reads better).
+   */
+  @keyframes sheet-in {
+    from {
+      transform: translateY(100%);
+    }
+    to {
+      transform: translateY(0);
+    }
+  }
+  .animate-sheet-in {
+    animation: sheet-in 220ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+
+  /*
+   * The mobile nav drawer slides in from the left edge, matching a native
+   * drawer's entrance instead of just appearing.
+   */
+  @keyframes drawer-in {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(0);
+    }
+  }
+  .animate-drawer-in {
+    animation: drawer-in 220ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  :root {
+    --aurora-1: #fb923c;
+    --aurora-2: #f59e0b;
+    --aurora-3: #fb7185;
+    --aurora-4: #f472b6;
+    --aurora-5: #e2725b;
+    --aurora-opacity: 0.3;
+  }
+
+  .aurora-field {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    background: var(--color-bg);
+  }
+
+  .aurora-blob {
+    position: absolute;
+    width: 55vmax;
+    height: 55vmax;
+    border-radius: 50%;
+    filter: blur(70px);
+    opacity: var(--aurora-opacity);
+    mix-blend-mode: multiply;
+  }
+
+  .aurora-blob-1 {
+    top: -18vmax;
+    left: -12vmax;
+    background: radial-gradient(circle, var(--aurora-1) 0%, transparent 70%);
+    animation:
+      aurora-drift-a 18s ease-in-out infinite,
+      aurora-hue-cycle 108s linear -4s infinite;
+  }
+  .aurora-blob-2 {
+    top: -10vmax;
+    right: -16vmax;
+    background: radial-gradient(circle, var(--aurora-2) 0%, transparent 70%);
+    animation:
+      aurora-drift-b 22s ease-in-out infinite,
+      aurora-hue-cycle 132s linear -18s infinite;
+  }
+  .aurora-blob-3 {
+    bottom: -20vmax;
+    left: 10vmax;
+    background: radial-gradient(circle, var(--aurora-3) 0%, transparent 70%);
+    animation:
+      aurora-drift-c 20s ease-in-out infinite,
+      aurora-hue-cycle 120s linear -32s infinite;
+  }
+  .aurora-blob-4 {
+    bottom: -22vmax;
+    right: -14vmax;
+    background: radial-gradient(circle, var(--aurora-4) 0%, transparent 70%);
+    animation:
+      aurora-drift-d 26s ease-in-out infinite,
+      aurora-hue-cycle 156s linear -50s infinite;
+  }
+  .aurora-blob-5 {
+    top: 20vmax;
+    left: 28vmax;
+    width: 40vmax;
+    height: 40vmax;
+    background: radial-gradient(circle, var(--aurora-5) 0%, transparent 70%);
+    animation:
+      aurora-drift-e 16s ease-in-out infinite,
+      aurora-hue-cycle 96s linear -12s infinite;
+  }
+
+  @keyframes aurora-drift-a {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    50% { transform: translate(8vmax, 6vmax) scale(1.12); }
+  }
+  @keyframes aurora-drift-b {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    50% { transform: translate(-9vmax, 8vmax) scale(1.08); }
+  }
+  @keyframes aurora-drift-c {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    50% { transform: translate(6vmax, -7vmax) scale(1.15); }
+  }
+  @keyframes aurora-drift-d {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    50% { transform: translate(-7vmax, -9vmax) scale(1.1); }
+  }
+  @keyframes aurora-drift-e {
+    0%, 100% { transform: translate(-50%, -50%) scale(1); }
+    50% { transform: translate(-46%, -54%) scale(1.2); }
+  }
+  @keyframes aurora-hue-cycle {
+    from { filter: blur(70px) hue-rotate(0deg); }
+    to { filter: blur(70px) hue-rotate(360deg); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .aurora-blob {
+      animation: none;
+    }
+  }
+}
+
+/*
+ * Deliberately outside any @layer: Tailwind v4's cascade layer order puts
+ * `utilities` after `base`, so a same-or-lower-specificity rule inside
+ * `@layer base` (`input:focus`) still loses to a plain utility class like
+ * `border-border` from inside `@layer utilities` — cascade layers ignore
+ * specificity entirely when comparing across layers. Unlayered CSS beats
+ * every layer regardless, which is what actually gets this to override the
+ * `border-border` utility every field is built with.
+ *
+ * In place of the focus ring removed above: a focused field's own border
+ * goes the same dark grey the old outline used, on every input/select/
+ * textarea, every role, every page.
+ */
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: var(--color-secondary);
+}
+
+svg[data-motion="strike"] > [data-strike] {
+  stroke-dasharray: 29;
+  stroke-dashoffset: 29;
+}
+:is(a, button):is(:hover, :focus-visible) > svg[data-motion="strike"] > [data-strike] {
+  stroke-dashoffset: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  svg[data-motion],
+  svg[data-motion] > * {
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+
+  :is(a, button):is(:hover, :focus-visible) > svg[data-motion="strike"] > [data-strike] {
+    animation: var(--animate-slash-draw);
+  }
+
+  :is(a, button):is(:hover, :focus-visible) > svg[data-motion="tiles"] > rect {
+    animation: nav-tile 520ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+  :is(a, button):is(:hover, :focus-visible) > svg[data-motion="tiles"] > rect:nth-child(2) {
+    animation-delay: 70ms;
+  }
+  :is(a, button):is(:hover, :focus-visible) > svg[data-motion="tiles"] > rect:nth-child(3) {
+    animation-delay: 140ms;
+  }
+  :is(a, button):is(:hover, :focus-visible) > svg[data-motion="tiles"] > rect:nth-child(4) {
+    animation-delay: 210ms;
+  }
+
+  :is(a, button):is(:hover, :focus-visible) > svg[data-motion="turn"] > :nth-child(n + 5) {
+    animation: nav-turn 640ms ease-in-out;
+  }
+
+  svg[data-motion="tick"] > :first-child {
+    transform-box: view-box;
+    transform-origin: 16px 16px;
+  }
+  :is(a, button):is(:hover, :focus-visible) > svg[data-motion="tick"] > :first-child {
+    animation: nav-tick 900ms cubic-bezier(0.45, 0, 0.2, 1);
+  }
+
+  :is(a, button):is(:hover, :focus-visible) > svg[data-motion="swipe"] {
+    animation: nav-swipe 560ms ease-in-out;
+  }
+
+  :is(a, button):is(:hover, :focus-visible) > svg[data-motion="stamp"] {
+    animation: nav-stamp 520ms cubic-bezier(0.5, 0, 0.5, 1);
+  }
+
+  :is(a, button):is(:hover, :focus-visible) > svg[data-motion="pop"] {
+    transform-origin: bottom left;
+    animation: nav-pop 520ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  :is(a, button):is(:hover, :focus-visible) > svg[data-motion="hover"] {
+    animation: nav-hover 900ms ease-in-out;
+  }
+
+  :is(a, button):is(:hover, :focus-visible) > svg[data-motion="toss"] {
+    animation: nav-toss 700ms cubic-bezier(0.3, 0, 0.4, 1);
+  }
+
+  :is(a, button):is(:hover, :focus-visible) > svg:is([data-motion="cross"], [data-motion="draw"]) > path,
+  :is(a, button):is(:hover, :focus-visible) > svg[data-motion="check"] > :nth-child(3) {
+    stroke-dasharray: var(--dash);
+    animation: nav-stroke var(--duration) linear var(--delay) both;
+  }
+  svg[data-motion="cross"] > :nth-child(4) { --dash: 6; --from: 6; --delay: 0ms; --duration: 160ms; }
+  svg[data-motion="cross"] > :nth-child(5) { --dash: 12; --from: -12; --delay: 160ms; --duration: 160ms; }
+  svg[data-motion="cross"] > :nth-child(1) { --dash: 12; --from: 12; --delay: 320ms; --duration: 120ms; }
+  svg[data-motion="cross"] > :nth-child(3) { --dash: 26; --from: 26; --delay: 460ms; --duration: 260ms; }
+  svg[data-motion="cross"] > :nth-child(2) { --dash: 12; --from: 12; --delay: 720ms; --duration: 120ms; }
+
+  svg[data-motion="check"] > :nth-child(3) { --dash: 9; --from: 9; --delay: 120ms; --duration: 360ms; }
+
+  svg[data-motion="loop"] {
+    overflow: visible;
+  }
+  svg[data-motion="loop"] > :not(:first-child) {
+    transform-box: view-box;
+    offset-distance: var(--rest);
+    offset-path: path("M7 6H17A4 4 0 0 1 21 10V14A4 4 0 0 1 17 18H7A4 4 0 0 1 3 14V10A4 4 0 0 1 7 6Z");
+    offset-rotate: auto;
+  }
+  svg[data-motion="loop"] > :nth-child(2) { --rest: 10px; transform-origin: 17px 6px; offset-anchor: 17px 6px; }
+  svg[data-motion="loop"] > :nth-child(3) { --rest: 36.566px; transform-origin: 7px 18px; offset-anchor: 7px 18px; offset-rotate: auto 180deg; }
+  :is(a, button):is(:hover, :focus-visible) > svg[data-motion="loop"] > :first-child {
+    animation: nav-loop-track 900ms cubic-bezier(0.6, 0, 0.3, 1);
+  }
+  :is(a, button):is(:hover, :focus-visible) > svg[data-motion="loop"] > :not(:first-child) {
+    animation: nav-loop-head 900ms cubic-bezier(0.6, 0, 0.3, 1);
+  }
+
+  :is(a, button):is(:hover, :focus-visible) > svg[data-motion="drive"] {
+    animation: nav-drive 800ms ease-in-out;
+  }
+
+  :is(a, button):is(:hover, :focus-visible) > svg[data-motion="print"] {
+    animation: nav-print 640ms steps(6, end);
+  }
+
+  svg[data-motion="draw"] > :nth-child(2) { --dash: 29; --from: -29; --delay: 0ms; --duration: 520ms; }
+  svg[data-motion="draw"] > :nth-child(1) { --dash: 13; --from: 13; --delay: 520ms; --duration: 220ms; }
+
+  :is(a, button):is(:hover, :focus-visible) > svg[data-motion="open"] {
+    animation: nav-open 600ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  :is(a, button):is(:hover, :focus-visible) > svg[data-motion="hop"] > :is(:nth-child(1), :nth-child(4)) {
+    animation: nav-hop 480ms ease-out;
+  }
+  :is(a, button):is(:hover, :focus-visible) > svg[data-motion="hop"] > :is(:nth-child(2), :nth-child(3)) {
+    animation: nav-hop 480ms ease-out 160ms;
+  }
+
+  :is(a, button):is(:hover, :focus-visible) > svg[data-motion="scribble"] {
+    transform-origin: bottom left;
+    animation: nav-scribble 700ms ease-in-out;
+  }
+
+  :is(a, button):is(:hover, :focus-visible) > svg[data-motion="spin"] {
+    animation: nav-spin 800ms cubic-bezier(0.34, 1.3, 0.64, 1);
+  }
+
+  :is(a, button):is(:hover, :focus-visible) > svg[data-motion="needle"] {
+    animation: nav-needle 1000ms cubic-bezier(0.2, 0.8, 0.3, 1);
+  }
+
+  :is(a, button):is(:hover, :focus-visible) > svg[data-motion="wave"] {
+    transform-origin: left;
+    animation: nav-wave 700ms ease-in-out;
+  }
+
+  :is(a, button):is(:hover, :focus-visible) > svg[data-motion="drop"] {
+    transform-origin: bottom;
+    animation: nav-drop 640ms cubic-bezier(0.3, 0, 0.3, 1);
+  }
+
+  :is(a, button):is(:hover, :focus-visible) > svg[data-motion="caret"] > :nth-child(2) {
+    animation: nav-caret 800ms steps(1, end) 2;
+  }
+
+  :is(a, button):is(:hover, :focus-visible) > svg[data-motion="crawl"] {
+    animation: nav-crawl 700ms linear;
+  }
+
+  :is(a, button):is(:hover, :focus-visible) > svg[data-motion="bulge"] {
+    animation: nav-bulge 560ms ease-in-out;
+  }
+
+  :is(a, button):is(:hover, :focus-visible) > svg[data-motion="exit"] > :is(:nth-child(1), :nth-child(2)) {
+    animation: nav-exit 600ms ease-in-out;
+  }
+
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="approve"] > path {
+    --from: -23;
+    stroke-dasharray: 23;
+    animation: nav-stroke 380ms ease-out both;
+  }
+
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="approve-user"] > :nth-child(1) {
+    --from: 9;
+    stroke-dasharray: 9;
+    animation: nav-stroke 360ms ease-out both;
+  }
+
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="close"] > path {
+    --from: 17;
+    stroke-dasharray: 17;
+    animation: nav-stroke 200ms ease-out var(--delay, 0ms) both;
+  }
+  svg[data-motion="close"] > :nth-child(2) { --delay: 180ms; }
+
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="cancel"] > path {
+    --from: 9;
+    stroke-dasharray: 9;
+    animation: nav-stroke 180ms ease-out var(--delay, 0ms) both;
+  }
+  svg[data-motion="cancel"] > :nth-child(3) { --delay: 160ms; }
+
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="ban"] > path {
+    --from: 20;
+    stroke-dasharray: 20;
+    animation: nav-stroke 320ms ease-out both;
+  }
+
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="peek"] > :nth-child(4) {
+    --from: 29;
+    stroke-dasharray: 29;
+    animation: nav-stroke 360ms ease-out both;
+  }
+
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="route"] > path {
+    --from: 40;
+    stroke-dasharray: 40;
+    animation: nav-stroke 620ms ease-in-out both;
+  }
+
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="read"] > :nth-child(n + 3) {
+    --from: 8;
+    stroke-dasharray: 8;
+    animation: nav-stroke 180ms ease-out var(--delay, 0ms) both;
+  }
+  svg[data-motion="read"] > :nth-child(4) { --delay: 140ms; }
+  svg[data-motion="read"] > :nth-child(5) { --delay: 280ms; }
+
+  svg[data-motion="lid"] {
+    overflow: visible;
+  }
+  svg[data-motion="lid"] > :nth-child(n + 4) {
+    transform-box: view-box;
+    transform-origin: 21px 6px;
+    transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="lid"] > :nth-child(n + 4) {
+    transform: translateY(-2px) rotate(14deg);
+  }
+
+  svg[data-motion="unlock"] > :nth-child(2) {
+    transform-box: view-box;
+    transform-origin: 7px 11px;
+    transition: transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="unlock"] > :nth-child(2) {
+    transform: translateY(-2px) rotate(-16deg);
+  }
+
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="columns"] > path {
+    --from: 18;
+    stroke-dasharray: 18;
+    animation: nav-stroke 260ms ease-out var(--delay) both;
+  }
+  svg[data-motion="columns"] > :nth-child(2) { --delay: 140ms; }
+  svg[data-motion="columns"] > :nth-child(3) { --delay: 400ms; }
+
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="nudge-left"] { --dx: -3px; }
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="nudge-right"] { --dx: 3px; }
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="nudge-up"] { --dy: -3px; }
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="nudge-down"] { --dy: 3px; }
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="nudge-left"],
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="nudge-right"],
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="nudge-up"],
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="nudge-down"] {
+    animation: icon-shift 460ms ease-in-out;
+  }
+
+  svg[data-motion="swap"] > :is(:nth-child(1), :nth-child(2)) { --dx: 3px; }
+  svg[data-motion="swap"] > :is(:nth-child(3), :nth-child(4)) { --dx: -3px; }
+  svg[data-motion="repeat"] > :nth-child(1) { --dx: 3px; }
+  svg[data-motion="repeat"] > :nth-child(3) { --dx: -3px; }
+  svg[data-motion="download"] > :is(:nth-child(1), :nth-child(3)) { --dy: 3px; }
+  svg[data-motion="upload"] > :is(:nth-child(1), :nth-child(2)) { --dy: -3px; }
+  svg[data-motion="braces"] > :nth-child(1) { --dx: -2px; }
+  svg[data-motion="braces"] > :nth-child(2) { --dx: 2px; }
+  svg[data-motion="archive"] > :nth-child(1) { --dy: -3px; }
+  svg[data-motion="skip"] > :nth-child(2) { --dx: 3px; }
+  svg[data-motion="slide"] > :nth-child(3) { --dx: -4px; }
+  svg[data-motion="slide"] > :nth-child(4) { --dx: -5px; }
+  svg[data-motion="slide"] > :nth-child(8) { --dx: 5px; }
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="swap"] > *,
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="repeat"] > :is(:nth-child(1), :nth-child(3)),
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="download"] > :is(:nth-child(1), :nth-child(3)),
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="upload"] > :is(:nth-child(1), :nth-child(2)),
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="braces"] > *,
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="archive"] > :nth-child(1),
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="skip"] > :nth-child(2),
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="slide"] > :is(:nth-child(3), :nth-child(4), :nth-child(8)) {
+    animation: icon-shift 520ms ease-in-out;
+  }
+
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="twist"],
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="enlist"] > :is(:nth-child(3), :nth-child(4)),
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="add-date"] > :is(:nth-child(1), :nth-child(3)) {
+    animation: icon-twist 480ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="send"] {
+    animation: icon-send 720ms ease-in-out;
+  }
+
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="undo"] {
+    animation: icon-undo 560ms ease-in-out;
+  }
+
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="rewind"] {
+    animation: icon-rewind 700ms cubic-bezier(0.34, 1.3, 0.64, 1);
+  }
+
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="refresh"] {
+    animation: icon-refresh 700ms ease-in-out;
+  }
+
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="blink"] {
+    animation: icon-blink 420ms ease-in-out;
+  }
+
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="wonder"] > :is(:nth-child(2), :nth-child(3)) {
+    transform-box: view-box;
+    transform-origin: 12px 12px;
+    animation: icon-wonder 640ms ease-in-out;
+  }
+
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="turn-key"] {
+    animation: icon-turn-key 640ms ease-in-out;
+  }
+
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="list"] > :nth-child(n + 4) {
+    transform-origin: left center;
+    animation: icon-grow 260ms ease-out var(--delay, 0ms) both;
+  }
+  svg[data-motion="list"] > :nth-child(5) { --delay: 110ms; }
+  svg[data-motion="list"] > :nth-child(6) { --delay: 220ms; }
+
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="locate"] > :nth-child(6) {
+    animation: icon-pulse 520ms ease-out;
+  }
+
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="enter"] > :is(:nth-child(1), :nth-child(2)) {
+    animation: icon-enter 560ms ease-out;
+  }
+
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="chat"] > * {
+    animation: nav-hop 460ms ease-out var(--delay, 0ms);
+  }
+  svg[data-motion="chat"] > :nth-child(2) { --delay: 160ms; }
+
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="play"] > :not(circle) {
+    animation: icon-play 480ms ease-in-out;
+  }
+
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="stop"] > rect {
+    animation: icon-squeeze 460ms ease-in-out;
+  }
+
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="twinkle"] > :nth-child(1) {
+    animation: icon-sparkle 640ms ease-in-out;
+  }
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="twinkle"] > :nth-child(n + 2) {
+    animation: icon-flicker 640ms ease-in-out var(--delay, 0ms);
+  }
+  svg[data-motion="twinkle"] > :nth-child(4) { --delay: 200ms; }
+
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="press"] {
+    animation: icon-press 520ms ease-in-out;
+  }
+
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="unpin"] {
+    animation: icon-unpin 520ms ease-in-out;
+  }
+
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="ring"] {
+    transform-origin: 50% 10%;
+    animation: icon-ring 720ms ease-in-out;
+  }
+
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="shout"] {
+    animation: icon-shout 640ms ease-in-out;
+  }
+
+  :is(a, button):not(:disabled):is(:hover, :focus-visible) > svg[data-motion="minus"] > :nth-child(2) {
+    animation: icon-grow 320ms ease-out both;
+  }
+}
+
+@keyframes nav-tile {
+  0% { transform: scale(0.4); opacity: 0.3; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+@keyframes nav-turn {
+  0% { transform: translateX(0); opacity: 1; }
+  40% { transform: translateX(7px); opacity: 0; }
+  41% { transform: translateX(-7px); opacity: 0; }
+  100% { transform: translateX(0); opacity: 1; }
+}
+
+@keyframes nav-tick {
+  0% { transform: rotate(0); }
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes nav-swipe {
+  0% { transform: translateX(0); }
+  35% { transform: translateX(5px) skewX(-12deg); }
+  55% { transform: translateX(-3px) skewX(6deg); }
+  100% { transform: translateX(0); }
+}
+
+@keyframes nav-stamp {
+  0% { transform: translateY(0) scale(1); }
+  40% { transform: translateY(-4px) scale(1.3); }
+  65% { transform: translateY(1px) scale(0.85); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+@keyframes nav-pop {
+  0% { transform: scale(1) rotate(0); }
+  45% { transform: scale(1.3) rotate(-10deg); }
+  100% { transform: scale(1) rotate(0); }
+}
+
+@keyframes nav-hover {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  30% { transform: translateY(-3px) scale(0.95, 1.05); }
+  60% { transform: translateY(0) scale(1.06, 0.94); }
+  80% { transform: translateY(-1.5px) scale(1, 1); }
+}
+
+@keyframes nav-toss {
+  0% { transform: translateY(0) rotate(0); }
+  45% { transform: translateY(-7px) rotate(-200deg); }
+  80% { transform: translateY(0.5px) rotate(-360deg); }
+  100% { transform: translateY(0) rotate(-360deg); }
+}
+
+@keyframes nav-stroke {
+  from { stroke-dashoffset: var(--from); }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes nav-loop-track {
+  from { stroke-dashoffset: 7.283; }
+  to { stroke-dashoffset: -19.283; }
+}
+
+@keyframes nav-loop-head {
+  from { offset-distance: var(--rest); }
+  to { offset-distance: calc(var(--rest) + 26.566px); }
+}
+
+@keyframes nav-drive {
+  0% { transform: translateX(0); opacity: 1; }
+  40% { transform: translateX(14px); opacity: 0; }
+  41% { transform: translateX(-14px); opacity: 0; }
+  80% { transform: translateX(1px); opacity: 1; }
+  100% { transform: translateX(0); opacity: 1; }
+}
+
+@keyframes nav-print {
+  0% { clip-path: inset(0 0 100% 0); transform: translateY(-3px); }
+  100% { clip-path: inset(0 0 0 0); transform: translateY(0); }
+}
+
+@keyframes nav-open {
+  0% { transform: scaleX(1); }
+  30% { transform: scaleX(0.15); }
+  100% { transform: scaleX(1); }
+}
+
+@keyframes nav-hop {
+  0%, 100% { transform: translateY(0); }
+  45% { transform: translateY(-3.5px); }
+}
+
+@keyframes nav-scribble {
+  0% { transform: translate(0, 0) rotate(0); }
+  20% { transform: translate(2px, -2px) rotate(-8deg); }
+  40% { transform: translate(-1px, 1px) rotate(6deg); }
+  60% { transform: translate(3px, -1px) rotate(-6deg); }
+  80% { transform: translate(1px, 1px) rotate(3deg); }
+  100% { transform: translate(0, 0) rotate(0); }
+}
+
+@keyframes nav-spin {
+  0% { transform: rotate(0); }
+  100% { transform: rotate(180deg); }
+}
+
+@keyframes nav-needle {
+  0% { transform: rotate(0); }
+  40% { transform: rotate(400deg); }
+  65% { transform: rotate(340deg); }
+  85% { transform: rotate(370deg); }
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes nav-wave {
+  0%, 100% { transform: skewY(0) scaleX(1); }
+  25% { transform: skewY(-10deg) scaleX(0.92); }
+  50% { transform: skewY(8deg) scaleX(1.04); }
+  75% { transform: skewY(-4deg) scaleX(0.98); }
+}
+
+@keyframes nav-drop {
+  0% { transform: translateY(-9px) scale(1); opacity: 0; }
+  55% { transform: translateY(0) scale(1.1, 0.8); opacity: 1; }
+  75% { transform: translateY(-2px) scale(0.95, 1.05); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+@keyframes nav-caret {
+  0%, 49% { opacity: 0; }
+  50%, 100% { opacity: 1; }
+}
+
+@keyframes nav-crawl {
+  0%, 100% { transform: translateX(0) rotate(0); }
+  20% { transform: translateX(1.5px) rotate(8deg); }
+  40% { transform: translateX(3px) rotate(-8deg); }
+  60% { transform: translateX(1.5px) rotate(8deg); }
+  80% { transform: translateX(0.5px) rotate(-4deg); }
+}
+
+@keyframes nav-bulge {
+  0%, 100% { transform: scale(1, 1); }
+  30% { transform: scale(1.25, 0.85); }
+  55% { transform: scale(0.9, 1.12); }
+  75% { transform: scale(1.06, 0.96); }
+}
+
+@keyframes nav-exit {
+  0%, 100% { transform: translateX(0); opacity: 1; }
+  45% { transform: translateX(5px); opacity: 0; }
+  46% { transform: translateX(-3px); opacity: 0; }
+}
+
+@keyframes icon-shift {
+  0%, 100% { transform: translate(0, 0); }
+  45% { transform: translate(var(--dx, 0), var(--dy, 0)); }
+}
+
+@keyframes icon-twist {
+  0% { transform: rotate(0); }
+  100% { transform: rotate(90deg); }
+}
+
+@keyframes icon-send {
+  0% { transform: translate(0, 0); opacity: 1; }
+  40% { transform: translate(6px, -6px); opacity: 0; }
+  41% { transform: translate(-5px, 5px); opacity: 0; }
+  100% { transform: translate(0, 0); opacity: 1; }
+}
+
+@keyframes icon-undo {
+  0%, 100% { transform: translateX(0) rotate(0); }
+  45% { transform: translateX(-3px) rotate(-18deg); }
+}
+
+@keyframes icon-rewind {
+  0% { transform: rotate(0); }
+  100% { transform: rotate(-360deg); }
+}
+
+@keyframes icon-refresh {
+  0% { transform: rotate(0); }
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes icon-blink {
+  0%, 100% { transform: scaleY(1); }
+  40% { transform: scaleY(0.1); }
+  65% { transform: scaleY(1); }
+}
+
+@keyframes icon-wonder {
+  0%, 100% { transform: rotate(0); }
+  25% { transform: rotate(-16deg); }
+  55% { transform: rotate(12deg); }
+  80% { transform: rotate(-5deg); }
+}
+
+@keyframes icon-turn-key {
+  0%, 100% { transform: rotate(0); }
+  50% { transform: rotate(-40deg); }
+}
+
+@keyframes icon-grow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@keyframes icon-pulse {
+  0% { transform: scale(0.3); }
+  60% { transform: scale(1.35); }
+  100% { transform: scale(1); }
+}
+
+@keyframes icon-enter {
+  0% { transform: translateX(-7px); opacity: 0; }
+  65% { transform: translateX(1px); opacity: 1; }
+  100% { transform: translateX(0); opacity: 1; }
+}
+
+@keyframes icon-play {
+  0%, 100% { transform: translateX(0) scale(1); }
+  45% { transform: translateX(2px) scale(1.18); }
+}
+
+@keyframes icon-squeeze {
+  0%, 100% { transform: scale(1); }
+  40% { transform: scale(0.45); }
+}
+
+@keyframes icon-sparkle {
+  0% { transform: rotate(0) scale(1); }
+  50% { transform: rotate(45deg) scale(1.18); }
+  100% { transform: rotate(90deg) scale(1); }
+}
+
+@keyframes icon-flicker {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.1; }
+}
+
+@keyframes icon-press {
+  0%, 100% { transform: translateY(0) rotate(0); }
+  35% { transform: translateY(2px) rotate(14deg); }
+  65% { transform: translateY(-1px) rotate(-4deg); }
+}
+
+@keyframes icon-unpin {
+  0%, 100% { transform: translateY(0) rotate(0); }
+  45% { transform: translateY(-3px) rotate(-16deg); }
+}
+
+@keyframes icon-ring {
+  0%, 100% { transform: rotate(0); }
+  15% { transform: rotate(14deg); }
+  30% { transform: rotate(-12deg); }
+  45% { transform: rotate(9deg); }
+  60% { transform: rotate(-6deg); }
+  75% { transform: rotate(3deg); }
+}
+
+@keyframes icon-shout {
+  0%, 100% { transform: scale(1) rotate(0); }
+  25% { transform: scale(1.15) rotate(-8deg); }
+  50% { transform: scale(1) rotate(0); }
+  75% { transform: scale(1.1) rotate(-6deg); }
+}
+
+@layer base {
+  :root[data-theme="dark"] label:has(input[type="checkbox"]) {
+    --color-secondary: #e2dfd7;
+  }
+
+  :root[data-theme="dark"] input[type="checkbox"] {
+    appearance: none;
+    display: inline-grid;
+    place-content: center;
+    flex-shrink: 0;
+    width: 1rem;
+    height: 1rem;
+    margin-inline-end: 0.375rem;
+    border: 1.5px solid #a5a29a;
+    border-radius: 0.25rem;
+    background-color: transparent;
+    transition: background-color 150ms ease, border-color 150ms ease;
+  }
+
+  :root[data-theme="dark"] input[type="checkbox"]:checked {
+    border-color: var(--color-primary);
+    background-color: var(--color-primary);
+  }
+
+  :root[data-theme="dark"] input[type="checkbox"]:checked::before {
+    content: "";
+    width: 0.625rem;
+    height: 0.625rem;
+    background-color: var(--color-on-fill);
+    clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+  }
+
+  :root[data-theme="dark"] input[type="checkbox"]:focus-visible {
+    outline: 2px solid var(--color-secondary);
+    outline-offset: 2px;
+  }
+
+  :root[data-theme="dark"] input[type="checkbox"]:disabled {
+    opacity: 0.5;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root[data-theme="system"] label:has(input[type="checkbox"]) {
+      --color-secondary: #e2dfd7;
+    }
+
+    :root[data-theme="system"] input[type="checkbox"] {
+      appearance: none;
+      display: inline-grid;
+      place-content: center;
+      flex-shrink: 0;
+      width: 1rem;
+      height: 1rem;
+      margin-inline-end: 0.375rem;
+      border: 1.5px solid #a5a29a;
+      border-radius: 0.25rem;
+      background-color: transparent;
+      transition: background-color 150ms ease, border-color 150ms ease;
+    }
+
+    :root[data-theme="system"] input[type="checkbox"]:checked {
+      border-color: var(--color-primary);
+      background-color: var(--color-primary);
+    }
+
+    :root[data-theme="system"] input[type="checkbox"]:checked::before {
+      content: "";
+      width: 0.625rem;
+      height: 0.625rem;
+      background-color: var(--color-on-fill);
+      clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+    }
+
+    :root[data-theme="system"] input[type="checkbox"]:focus-visible {
+      outline: 2px solid var(--color-secondary);
+      outline-offset: 2px;
+    }
+
+    :root[data-theme="system"] input[type="checkbox"]:disabled {
+      opacity: 0.5;
+    }
+  }
+}

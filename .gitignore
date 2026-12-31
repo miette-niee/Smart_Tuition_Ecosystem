@@ -1,0 +1,56 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# testing
+/coverage
+
+# next.js
+/.next/
+/out/
+
+# production
+/build
+
+# misc
+.DS_Store
+*.pem
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# env files (can opt-in for committing if needed)
+.env*
+!.env.example
+
+# Local-dev object storage. In production every upload goes to S3; this is
+# only the fallback driver's directory for running the app without an AWS
+# account (see lib/storage). Never committed — machine-specific, and it
+# holds real uploaded content when seeded.
+/storage/
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+
+# Cached TOTP secrets scripts/lib/mfa-login.mjs enrolls for itself against a
+# local DB — machine-specific, never real credentials, never committed.
+/.mfa-secrets/
+
+# Section: multi-tenant retrofit. scripts/provision-branch.ts's local-dev/CI
+# secret store (TENANCY_SECRET_SOURCE=file, the default) —
+# src/lib/tenancy/fileSecretStore.ts writes real per-branch Postgres
+# connection strings here. Never committed; production uses
+# TENANCY_SECRET_SOURCE=aws (Secrets Manager) instead.
+/.tenancy/

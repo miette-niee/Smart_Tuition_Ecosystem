@@ -1,0 +1,28 @@
+export const INVOICE_TEMPLATE_PLACEHOLDERS: { token: string; description: string }[] = [
+  { token: "{{tuition_centre_name}}", description: "The center's name" },
+  { token: "{{center_phone}}", description: "Center phone number" },
+  { token: "{{center_email}}", description: "Center email address" },
+  { token: "{{center_address}}", description: "Center address" },
+  { token: "{{document_title}}", description: '"INVOICE" or "RECEIPT"' },
+  { token: "{{invoice_number}}", description: "e.g. INV-202608-0047" },
+  { token: "{{billing_period}}", description: "e.g. August 2026" },
+  { token: "{{issued_on}}", description: "Date the invoice was issued" },
+  { token: "{{due_on}}", description: "Date payment is due" },
+  { token: "{{status}}", description: "Paid / Unpaid / Overdue / Partially Paid" },
+  { token: "{{bill_to}}", description: "Student name / parent name" },
+  { token: "{{student_standard}}", description: "e.g. Form 5" },
+  { token: "{{slogan}}", description: "The center's slogan, if set" },
+  {
+    token: "{{#lines}}{{description}} {{quantity}} {{unit_amount}} {{line_total}}{{/lines}}",
+    description: "One row per subject — repeat this block for the line-items table",
+  },
+  { token: "{{subtotal_amount}}", description: "Subtotal before charges" },
+  {
+    token: "{{#charges}}{{label}} {{amount}}{{/charges}}",
+    description: "One row per configured charge (service tax, discount, etc.)",
+  },
+  { token: "{{total_amount}}", description: "Grand total, formatted with the currency code" },
+  { token: "{{currency}}", description: "e.g. RM" },
+  { token: "{{payment_terms}}", description: "The payment terms sentence" },
+  { token: "{{footer_note}}", description: "The small-print footer note" },
+];

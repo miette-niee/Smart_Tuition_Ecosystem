@@ -1,0 +1,104 @@
+name: CI
+
+# Security audit F6: nothing ran automatically before this — a broken
+# build, a failing test, or a newly-introduced high-severity dependency
+# could ship without anyone noticing. This mirrors the repo's own `npm run
+# check` (typecheck + tests + build), plus lint and a dependency audit,
+# against a real Postgres so migrations are exercised too, not just typed
+# against.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tuition_system
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tuition_system?schema=public
+      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/tuition_system?schema=public
+      # Section: multi-tenant retrofit — the control-plane database is
+      # deliberately separate from the branch schema above (its own
+      # migrations lineage, prisma-control-plane/schema.prisma), so it needs
+      # its own database here too, not just a second connection string
+      # pointed at the same one.
+      CONTROL_PLANE_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tuition_control_plane?schema=public
+      CONTROL_PLANE_DIRECT_URL: postgresql://postgres:postgres@localhost:5432/tuition_control_plane?schema=public
+      # CI-only placeholders — never real secrets, never used outside this job.
+      AUTH_SECRET: ci-placeholder-not-a-real-secret-000000000000
+      CRON_SECRET: ci-placeholder-not-a-real-secret-000000000000
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Create control-plane database
+        # The postgres service above only auto-creates tuition_system
+        # (POSTGRES_DB) — the control plane's own database has to be
+        # created explicitly before its migrations can apply to it.
+        run: PGPASSWORD=postgres psql -h localhost -U postgres -c "CREATE DATABASE tuition_control_plane;"
+
+      - name: Apply migrations
+        run: npx prisma migrate deploy
+
+      - name: Apply control-plane migrations
+        run: npx prisma migrate deploy --schema=prisma-control-plane/schema.prisma
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Lint
+        run: npx eslint . --max-warnings 0
+
+      - name: Test
+        run: npx vitest run
+
+      - name: Build
+        run: npm run build
+
+      - name: Dependency audit (high/critical, xlsx accepted-risk excluded)
+        # xlsx's advisories are both in its *parsing* path; this app only
+        # ever writes workbooks (see the comment at the one place it's
+        # imported), so that path is never reached — documented, accepted
+        # risk rather than a real finding. Everything else still fails CI.
+        run: |
+          node -e '
+            const { execSync } = require("child_process");
+            let json;
+            try {
+              json = JSON.parse(execSync("npm audit --omit=dev --json", { maxBuffer: 10 * 1024 * 1024 }).toString());
+            } catch (e) {
+              json = JSON.parse(e.stdout.toString());
+            }
+            const vulns = Object.values(json.vulnerabilities || {});
+            const unexpected = vulns.filter(
+              (v) => (v.severity === "high" || v.severity === "critical") && v.name !== "xlsx",
+            );
+            if (unexpected.length > 0) {
+              console.error("Unexpected high/critical vulnerabilities:", unexpected.map((v) => v.name));
+              process.exit(1);
+            }
+            console.log("No unexpected high/critical vulnerabilities.");
+          '

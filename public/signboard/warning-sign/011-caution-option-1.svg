@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg
+   xmlns:dc="http://purl.org/dc/elements/1.1/"
+   xmlns:cc="http://creativecommons.org/ns#"
+   xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+   xmlns:svg="http://www.w3.org/2000/svg"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   version="1.1"
+   id="svg3115"
+   width="500.00003"
+   height="249.95815"
+   viewBox="0 0 500.00003 249.95815"
+   sodipodi:docname="Malaysia road sign WD17.svg"
+   inkscape:version="1.0 (4035a4fb49, 2020-05-01)">
+  <metadata
+     id="metadata3121">
+    <rdf:RDF>
+      <cc:Work
+         rdf:about="">
+        <dc:format>image/svg+xml</dc:format>
+        <dc:type
+           rdf:resource="http://purl.org/dc/dcmitype/StillImage" />
+        <dc:title />
+      </cc:Work>
+    </rdf:RDF>
+  </metadata>
+  <defs
+     id="defs3119" />
+  <sodipodi:namedview
+     inkscape:document-rotation="0"
+     pagecolor="#ffffff"
+     bordercolor="#666666"
+     borderopacity="1"
+     objecttolerance="10"
+     gridtolerance="10"
+     guidetolerance="10"
+     inkscape:pageopacity="0"
+     inkscape:pageshadow="2"
+     inkscape:window-width="1920"
+     inkscape:window-height="1001"
+     id="namedview3117"
+     showgrid="false"
+     inkscape:zoom="1.4874552"
+     inkscape:cx="94.782089"
+     inkscape:cy="132.39547"
+     inkscape:window-x="-9"
+     inkscape:window-y="-9"
+     inkscape:window-maximized="1"
+     inkscape:current-layer="g3123" />
+  <g
+     inkscape:groupmode="layer"
+     inkscape:label="Image"
+     id="g3123"
+     transform="translate(-6.564441,-605.54924)">
+    <path
+       sodipodi:nodetypes="ccccc"
+       id="rect4520"
+       style="opacity:1;fill:#ffffff;stroke:#000000;stroke-width:3.33233;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1;paint-order:stroke fill markers"
+       d="M 8.230606,607.2154 V 853.84122 H 504.89831 V 607.2154 Z" />
+    <path
+       sodipodi:nodetypes="ssssssssscssssssssc"
+       id="rect4522"
+       style="opacity:1;fill:#c90c18;stroke-width:0.683151;fill-opacity:1"
+       d="m 41.670298,613.18189 c -15.322506,0 -27.657879,12.33546 -27.657879,27.65791 v 179.377 c 0,15.32247 12.335373,27.65787 27.657879,27.65787 H 471.45858 c 15.32253,0 27.658,-12.3354 27.658,-27.65787 v -179.377 c 0,-15.32245 -12.33547,-27.65791 -27.658,-27.65791 z m 0.200627,11.30863 H 471.25818 c 8.916,0 16.09427,7.1772 16.09427,16.09314 v 179.88928 c 0,8.91596 -7.17827,16.09312 -16.09427,16.09312 H 41.870965 c -8.916013,0 -16.094307,-7.17716 -16.094307,-16.09312 V 640.58366 c 0,-8.91594 7.178294,-16.09314 16.094307,-16.09314 z" />
+    <g
+       transform="matrix(3.1201631,0,0,3.1201631,-1019.5512,-1062.8295)"
+       style="font-style:normal;font-weight:normal;font-size:46.9116px;line-height:1.25;font-family:sans-serif;opacity:1;fill:#c90c18;fill-opacity:1;stroke:none;stroke-width:1.17279"
+       id="text5128"
+       aria-label="AWAS">
+      <path
+         id="path5130"
+         style="font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-family:LLMNORMA;-inkscape-font-specification:LLMNORMA;fill:#c90c18;stroke-width:1.17279;fill-opacity:1"
+         d="m 361.80112,583.95878 h -11.66535 l -2.25176,6.44253 h -6.25488 l 11.16496,-31.2744 h 6.03596 l 11.6028,31.2744 h -6.25488 z m -5.91086,-16.60671 q -1.2197,3.65911 -3.69038,10.69585 h 7.50585 q -0.34401,-0.93823 -3.81547,-10.69585 z" />
+      <path
+         id="path5132"
+         style="font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-family:LLMNORMA;-inkscape-font-specification:LLMNORMA;fill:#c90c18;stroke-width:1.17279;fill-opacity:1"
+         d="m 374.39224,559.12691 h 6.25488 l 4.37842,17.67003 5.56684,-17.67003 h 6.25488 l 5.56684,17.67003 4.37842,-17.67003 h 6.25488 l -7.72478,31.2744 h -6.25488 l -5.34792,-19.57778 -5.34792,19.57778 h -6.25488 z" />
+      <path
+         id="path5134"
+         style="font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-family:LLMNORMA;-inkscape-font-specification:LLMNORMA;fill:#c90c18;stroke-width:1.17279;fill-opacity:1"
+         d="m 437.20784,583.95878 h -11.66535 l -2.25176,6.44253 h -6.25488 l 11.16496,-31.2744 h 6.03596 l 11.60281,31.2744 h -6.25488 z m -5.91086,-16.60671 q -1.2197,3.65911 -3.69038,10.69585 h 7.50586 q -0.34402,-0.93823 -3.81548,-10.69585 z" />
+      <path
+         id="path5136"
+         style="font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-family:LLMNORMA;-inkscape-font-specification:LLMNORMA;fill:#c90c18;stroke-width:1.17279;fill-opacity:1"
+         d="m 455.33454,580.58114 q 3.31509,3.87803 7.63095,3.87803 7.44331,0 7.44331,-3.22126 0,-2.03284 -2.90852,-2.6896 -3.40891,-0.71931 -10.6333,-2.37686 -2.72087,-0.68803 -4.59733,-3.18998 -1.56372,-2.09539 -1.56372,-5.16028 0,-4.84753 4.78498,-7.31821 2.65832,-1.37607 7.47458,-1.37607 3.7842,0 7.16184,1.3448 3.62783,1.43862 5.59812,4.03439 l -4.81626,3.22127 q -3.22126,-2.65833 -7.9437,-2.65833 -6.16105,0 -6.19233,2.75215 -0.0313,2.18921 2.47068,2.84597 4.59734,1.2197 10.22673,2.40813 2.90852,0.62549 4.84753,2.84597 2.03283,2.37685 2.03283,5.56684 0,4.53479 -4.00312,6.8491 -3.53401,2.06411 -9.38232,2.06411 -8.88193,0 -13.35417,-6.88037 z" />
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,171 @@
+// Control plane — multi-tenant retrofit (ported from the tuition repo's own
+// multi-tenant work; see docs/MIGRATION_PLAN.md).
+//
+// This is a SEPARATE database from the 90-model branch schema at
+// prisma/schema.prisma on purpose: every tuition centre's branch gets its own
+// physically isolated Postgres database (see Branch.dbPooledSecretArn /
+// dbDirectSecretArn below), and this control-plane database is the one
+// deliberately shared piece — it holds no student/staff/financial data at
+// all, only routing metadata (which branch database a request should talk
+// to) and the small set of accounts that need a cross-branch view
+// (ControlPlaneUser). Never store a raw connection string here — only
+// Secrets Manager ARNs, resolved at request time by
+// src/models/db/branchClientFactory.ts.
+//
+// Conventions match prisma/schema.prisma: PascalCase/camelCase in Prisma,
+// snake_case in Postgres via @@map/@map; UUID v7 primary keys.
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../node_modules/.prisma-control-plane/client"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("CONTROL_PLANE_DATABASE_URL")
+  directUrl = env("CONTROL_PLANE_DIRECT_URL")
+}
+
+enum CentreStatus {
+  ACTIVE
+  SUSPENDED
+  OFFBOARDING
+  OFFBOARDED
+
+  @@map("centre_status")
+}
+
+enum BranchStatus {
+  /// Row exists, database/role/migrations not finished yet — never a login target.
+  PROVISIONING
+  ACTIVE
+  SUSPENDED
+  /// Login blocked immediately; final export not yet run.
+  OFFBOARDING
+  OFFBOARDED
+
+  @@map("branch_status")
+}
+
+enum ControlPlaneRole {
+  /// Cross-centre platform operator — sees aggregate figures only (Phase 4),
+  /// never a live per-branch fan-out.
+  PLATFORM_ADMIN
+  /// One centre's own cross-branch viewer — fans out read-only across
+  /// exactly that centre's own branches (Phase 2). Never the other centre's.
+  CENTRE_MANAGER
+
+  @@map("control_plane_role")
+}
+
+model Centre {
+  id     String       @id @default(uuid(7)) @db.Uuid
+  /// Used to derive branch subdomain slugs (e.g. "brightpath" -> branch
+  /// slugs "brightpath-kl", "brightpath-pj") — not itself a login host.
+  slug   String       @unique
+  name   String
+  status CentreStatus @default(ACTIVE)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  branches Branch[]
+  managers ControlPlaneUser[]
+
+  @@map("centre")
+}
+
+model Branch {
+  id       String       @id @default(uuid(7)) @db.Uuid
+  centreId String       @map("centre_id") @db.Uuid
+  centre   Centre       @relation(fields: [centreId], references: [id])
+
+  /// The FULL subdomain label (e.g. "brightpath-kl"), not just a branch
+  /// name — this is what resolveBranchFromHost.ts looks up directly, so the
+  /// subdomain resolves straight to one isolated database with no
+  /// centre-level directory lookup in between.
+  slug   String       @unique
+  name   String
+  status BranchStatus @default(PROVISIONING)
+
+  /// Secrets Manager ARN for the RDS-Proxy-routed (pooled) connection — what
+  /// the running app uses for every normal request.
+  dbPooledSecretArn String @map("db_pooled_secret_arn")
+  /// Secrets Manager ARN for the direct (non-pooled) connection — migrations
+  /// and other DDL only, never used by request-serving code.
+  dbDirectSecretArn String @map("db_direct_secret_arn")
+  /// Which Aurora cluster this branch's database physically lives on — the
+  /// sharding key once branch count outgrows one cluster's connection
+  /// budget (Phase 3).
+  dbClusterRef String @map("db_cluster_ref")
+  /// The actual `CREATE DATABASE` name on that cluster, e.g. "branch_<id>".
+  dbName       String @unique @map("db_name")
+
+  region String @default("ap-southeast-1")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  provisioningRuns BranchProvisioningRun[]
+  migrationRuns    BranchMigrationRun[]
+
+  @@index([centreId])
+  @@map("branch")
+}
+
+model ControlPlaneUser {
+  id           String           @id @default(uuid(7)) @db.Uuid
+  email        String           @unique
+  passwordHash String           @map("password_hash")
+  role         ControlPlaneRole
+
+  /// Required for CENTRE_MANAGER (which centre they can fan out across),
+  /// null for PLATFORM_ADMIN (aggregate-only, never a live per-branch
+  /// fan-out — see Phase 4 of the architecture doc).
+  centreId String? @map("centre_id") @db.Uuid
+  centre   Centre? @relation(fields: [centreId], references: [id])
+
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  @@map("control_plane_user")
+}
+
+/// Audit trail for scripts/provision-branch.ts — one row per step, so a
+/// partial failure onboarding one branch (out of potentially hundreds) is
+/// diagnosable and resumable rather than silent.
+model BranchProvisioningRun {
+  id       String @id @default(uuid(7)) @db.Uuid
+  branchId String @map("branch_id") @db.Uuid
+  branch   Branch @relation(fields: [branchId], references: [id])
+
+  /// create_database | create_role | store_secrets | migrate |
+  /// seed_reference_data | seed_first_admin | activate
+  step   String
+  status String // SUCCEEDED | FAILED
+  error  String?
+
+  startedAt  DateTime  @default(now()) @map("started_at")
+  finishedAt DateTime? @map("finished_at")
+
+  @@index([branchId])
+  @@map("branch_provisioning_run")
+}
+
+/// Audit trail for scripts/migrate-all-branches.ts (Phase 3) — one row per
+/// branch per migration fan-out attempt.
+model BranchMigrationRun {
+  id       String @id @default(uuid(7)) @db.Uuid
+  branchId String @map("branch_id") @db.Uuid
+  branch   Branch @relation(fields: [branchId], references: [id])
+
+  migrationName String  @map("migration_name")
+  status        String // SUCCEEDED | FAILED
+  error         String?
+
+  ranAt DateTime @default(now()) @map("ran_at")
+
+  @@index([branchId])
+  @@map("branch_migration_run")
+}

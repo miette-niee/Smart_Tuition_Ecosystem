@@ -1,0 +1,18 @@
+# Keep the build context small and make sure nothing local or secret can be
+# copied into an image layer.
+node_modules
+.next
+.git
+.github
+.claude
+.env
+.env.*
+!.env.example
+storage
+tests
+coverage
+*.tsbuildinfo
+npm-debug.log*
+.DS_Store
+Dockerfile
+.dockerignore

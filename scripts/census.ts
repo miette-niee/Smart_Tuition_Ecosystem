@@ -1,0 +1,44 @@
+import { PrismaClient } from "@prisma/client";
+
+const prisma = new PrismaClient();
+
+async function main() {
+  const models = Object.keys(prisma).filter(
+    (key) =>
+      !key.startsWith("_") &&
+      !key.startsWith("$") &&
+      typeof (prisma as never as Record<string, { count?: unknown }>)[key]
+        ?.count === "function",
+  );
+
+  const counts: { model: string; rows: number }[] = [];
+  for (const model of models) {
+    const delegate = (prisma as never as Record<string, { count: () => Promise<number> }>)[
+      model
+    ];
+    counts.push({ model, rows: await delegate.count() });
+  }
+
+  counts.sort((a, b) => a.rows - b.rows || a.model.localeCompare(b.model));
+
+  const width = Math.max(...counts.map((c) => c.model.length));
+  for (const { model, rows } of counts) {
+    console.log(
+      `${rows === 0 ? "EMPTY" : "     "} ${model.padEnd(width)}  ${String(rows).padStart(5)}`,
+    );
+  }
+
+  const empty = counts.filter((c) => c.rows === 0);
+  console.log(
+    `\n${counts.length} tables, ${empty.length} empty${
+      empty.length ? `: ${empty.map((c) => c.model).join(", ")}` : ""
+    }`,
+  );
+}
+
+main()
+  .catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  })
+  .finally(() => prisma.$disconnect());
