@@ -6,6 +6,7 @@ vi.mock("@/models/db/prisma", () => ({ prisma: createPrismaMock() }));
 
 const { prisma } = await import("@/models/db/prisma");
 const { verifyCredentials } = await import("@/middleware/auth/verifyCredentials");
+const { credentialStamp } = await import("@/middleware/auth/keyedHash");
 
 const db = asMock(prisma);
 
@@ -27,6 +28,7 @@ const BASE_USER = {
 
 beforeEach(async () => {
   vi.clearAllMocks();
+  process.env.AUTH_SECRET = "test-only-secret-not-used-anywhere-real";
   passwordHash = await bcrypt.hash(PASSWORD, 10);
 });
 
@@ -45,6 +47,7 @@ describe("verifyCredentials", () => {
       name: BASE_USER.name,
       role: BASE_USER.role,
       mustChangePassword: undefined,
+      credentialStamp: credentialStamp(passwordHash),
       branchId: TEST_BRANCH.branchId,
       centreId: TEST_BRANCH.centreId,
     });
@@ -100,6 +103,31 @@ describe("verifyCredentials", () => {
     );
 
     expect(result).toBeNull();
+  });
+
+  it("rejects a deleted account even with the correct password", async () => {
+    db.user.findUnique.mockResolvedValue({ ...BASE_USER, deletedAt: new Date(), passwordHash });
+
+    const result = await verifyCredentials(
+      { email: BASE_USER.email, password: PASSWORD },
+      TEST_BRANCH,
+    );
+
+    expect(result).toBeNull();
+  });
+
+  it("spends a password comparison even when no account can match", async () => {
+    const compare = vi.spyOn(bcrypt, "compare");
+
+    db.user.findUnique.mockResolvedValue(null);
+    await verifyCredentials({ email: "nobody@tuition.test", password: PASSWORD }, TEST_BRANCH);
+    expect(compare).toHaveBeenCalledTimes(1);
+
+    db.user.findUnique.mockResolvedValue({ ...BASE_USER, status: "SUSPENDED", passwordHash });
+    await verifyCredentials({ email: BASE_USER.email, password: PASSWORD }, TEST_BRANCH);
+    expect(compare).toHaveBeenCalledTimes(2);
+
+    compare.mockRestore();
   });
 
   it("rejects malformed credentials before ever touching the database", async () => {

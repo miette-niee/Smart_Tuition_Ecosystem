@@ -35,7 +35,21 @@ export default async function FamilyPaymentPage() {
       />
 
       <FamilyPaymentForm
-        families={families}
+        families={families.map((family) => ({
+          parentId: family.parentId,
+          parentName: family.parentName,
+          children: family.children.map((child) => ({
+            studentId: child.studentId,
+            name: child.name,
+            invoices: child.invoices.map((invoice) => ({
+              id: invoice.id,
+              invoiceNumber: invoice.invoiceNumber,
+              period: invoice.period,
+              total: invoice.total,
+              dueDate: invoice.dueDate,
+            })),
+          })),
+        }))}
         paymentMethods={paymentMethods.map((method) => ({
           value: method.id,
           label: method.label,

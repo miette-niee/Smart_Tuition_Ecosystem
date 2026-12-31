@@ -8,7 +8,11 @@ import { ActionForm } from "@/components/feature/ActionForm";
 import { assignCover } from "@/services/actions/mc";
 import type { CoverGap } from "@/services/queries/cover";
 
-export function CoverPicker({ gap }: { gap: CoverGap }) {
+export function CoverPicker({
+  gap,
+}: {
+  gap: Pick<CoverGap, "id" | "assigned" | "coverTutorId" | "candidates">;
+}) {
   const [choice, setChoice] = useState(gap.coverTutorId ?? "");
 
   const options = [

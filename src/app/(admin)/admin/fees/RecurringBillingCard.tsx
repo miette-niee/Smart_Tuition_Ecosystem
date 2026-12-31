@@ -6,7 +6,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { cancelInvoiceSchedule } from "@/services/actions/billing";
 import { monthLabel } from "@/lib/format";
 
-export interface RecurringSchedule {
+interface RecurringSchedule {
   id: string;
   studentName: string;
   monthsRemaining: number;

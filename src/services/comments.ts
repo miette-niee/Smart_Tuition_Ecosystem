@@ -3,7 +3,7 @@ import { prisma } from "@/models/db/prisma";
 import { AttachmentOwner } from "@prisma/client";
 import { attachmentsByOwner } from "@/services/files/attachments";
 
-export type CommentThreadItem = {
+type CommentThreadItem = {
   id: string;
   body: string;
   attachmentUrl: string | null;

@@ -14,11 +14,9 @@ type Action = (
 export function CheckInButton({
   action,
   fields,
-  label = "Check In",
 }: {
   action: Action;
   fields: Record<string, string>;
-  label?: string;
 }) {
   const [pending, startTransition] = useTransition();
   const toast = useToast();
@@ -67,7 +65,7 @@ export function CheckInButton({
       loading={pending}
       onClick={handleClick}
     >
-      {label}
+      Check In
     </Button>
   );
 }

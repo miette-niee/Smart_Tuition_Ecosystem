@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-export interface QuizTrack {
+interface QuizTrack {
   stepMs: number;
   bass: (number | null)[];
   lead?: (number | null)[];
@@ -10,7 +10,7 @@ export interface QuizTrack {
   kickSteps?: number[];
 }
 
-export const LIVE_QUIZ_TRACK: QuizTrack = {
+const LIVE_QUIZ_TRACK: QuizTrack = {
   stepMs: 250,
   bass: [110, null, 110, 146.83, null, 110, 164.81, 130.81],
   hihatSteps: [1, 3, 5, 7],

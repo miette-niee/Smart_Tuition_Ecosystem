@@ -31,7 +31,7 @@ const HOVER_CLASS: Record<AttendanceStatus, string> = {
   EXCUSED: "hover:border-secondary/40 hover:bg-surface hover:text-primary",
 };
 
-export interface RosterEntry {
+interface RosterEntry {
   studentId: string;
   name: string;
   status: AttendanceStatus | null;

@@ -1,4 +1,3 @@
-import { cn } from "@/lib/cn";
 import { InfoHint } from "./InfoHint";
 
 export function Field({
@@ -8,7 +7,6 @@ export function Field({
   hint,
   required,
   hideRequiredMark,
-  className,
   children,
 }: {
   label?: React.ReactNode;
@@ -17,11 +15,10 @@ export function Field({
   hint?: string;
   required?: boolean;
   hideRequiredMark?: boolean;
-  className?: string;
   children: React.ReactNode;
 }) {
   return (
-    <div className={cn("flex flex-col gap-1.5", className)}>
+    <div className="flex flex-col gap-1.5">
       {label && (
         <span className="flex items-center gap-1.5">
           <label htmlFor={htmlFor} className="text-sm font-medium text-primary">

@@ -3,7 +3,7 @@
 import { AuthError } from "next-auth";
 import bcrypt from "bcryptjs";
 import { Prisma, Role } from "@prisma/client";
-import { signIn, signOut } from "@/middleware/auth/auth";
+import { signIn } from "@/middleware/auth/auth";
 import { prisma } from "@/models/db/prisma";
 import { credentialsSchema, registerSchema } from "@/models/validation/auth";
 import { clientIp, isRateLimited, recordAttempt } from "@/middleware/auth/rateLimit";
@@ -57,10 +57,6 @@ export async function signInAction(
     }
     throw error;
   }
-}
-
-export async function signOutAction() {
-  await signOut({ redirectTo: "/login" });
 }
 
 export async function signInWithGoogleAction() {

@@ -45,9 +45,9 @@ async function assertCanReachConversation(user: SessionUser, conversationId: str
   if (isAdminRole(user.role)) return;
   const participant = await prisma.conversationParticipant.findUnique({
     where: { conversationId_userId: { conversationId, userId: user.id } },
-    select: { id: true },
+    select: { leftAt: true },
   });
-  if (!participant) throw new AuthorizationError();
+  if (!participant || participant.leftAt) throw new AuthorizationError();
 }
 
 async function checkHomework(user: SessionUser, homeworkId: string): Promise<void> {
@@ -255,7 +255,7 @@ export async function GET(
       headers: {
         "Content-Type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         "Content-Disposition": "inline",
-        "Cache-Control": "private, max-age=0, must-revalidate",
+        "Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff",
       },
     });
@@ -300,7 +300,7 @@ export async function GET(
     headers: {
       "Content-Type": attachment.contentType,
       "Content-Disposition": "inline",
-      "Cache-Control": "private, max-age=0, must-revalidate",
+      "Cache-Control": "private, no-store",
       "X-Content-Type-Options": "nosniff",
     },
   });

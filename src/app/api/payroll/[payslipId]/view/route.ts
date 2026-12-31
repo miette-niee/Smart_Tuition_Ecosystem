@@ -21,5 +21,5 @@ export async function GET(
     return NextResponse.json({ error: "That payslip belongs to someone else." }, { status: 403 });
   }
 
-  return NextResponse.json(data.commonData);
+  return NextResponse.json(data.commonData, { headers: { "Cache-Control": "private, no-store" } });
 }

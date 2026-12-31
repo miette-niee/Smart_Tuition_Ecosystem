@@ -4,13 +4,13 @@ import { admissionsFor } from "@/services/messaging/participants";
 import { addedToGroup } from "@/services/notifications/alerts";
 import { DAY_NAMES, formatTimeRange } from "@/lib/format";
 
-export interface GroupCandidate {
+interface GroupCandidate {
   userId: string;
   name: string;
   standard: string;
 }
 
-export interface CandidateClass {
+interface CandidateClass {
   courseOfferingId: string;
   name: string;
   students: GroupCandidate[];

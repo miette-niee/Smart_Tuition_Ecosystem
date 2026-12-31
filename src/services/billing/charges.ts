@@ -1,4 +1,5 @@
 import { prisma } from "@/models/db/prisma";
+import { roundMoney } from "@/lib/numbers";
 
 export interface ChargeLine {
   description: string;
@@ -8,7 +9,7 @@ export interface ChargeLine {
   lineTotal: number;
 }
 
-export interface StudentCharges {
+interface StudentCharges {
   studentId: string;
   name: string;
   levelCode: string;
@@ -17,10 +18,6 @@ export interface StudentCharges {
   subtotal: number;
   billedPeriods: string[];
   siblingCount: number;
-}
-
-function sen(value: number): number {
-  return Math.round(value * 100) / 100;
 }
 
 async function getSiblingCounts(): Promise<Map<string, number>> {
@@ -84,8 +81,8 @@ export async function getStudentCharges(): Promise<StudentCharges[]> {
         description: enrolment.courseOffering.subject.name,
         courseOfferingId: enrolment.courseOffering.id,
         quantity: 1,
-        unitAmount: sen(fee),
-        lineTotal: sen(fee),
+        unitAmount: roundMoney(fee),
+        lineTotal: roundMoney(fee),
       };
     });
 
@@ -96,8 +93,8 @@ export async function getStudentCharges(): Promise<StudentCharges[]> {
         description: `Transport · ${reservation.route.name}`,
         courseOfferingId: null,
         quantity: 1,
-        unitAmount: sen(fee),
-        lineTotal: sen(fee),
+        unitAmount: roundMoney(fee),
+        lineTotal: roundMoney(fee),
       });
     }
 
@@ -107,7 +104,7 @@ export async function getStudentCharges(): Promise<StudentCharges[]> {
       levelCode: student.gradeLevel.code,
       levelLabel: student.gradeLevel.label,
       lines,
-      subtotal: sen(lines.reduce((sum, line) => sum + line.lineTotal, 0)),
+      subtotal: roundMoney(lines.reduce((sum, line) => sum + line.lineTotal, 0)),
       billedPeriods: student.invoices.map((invoice) => invoice.period.code),
       siblingCount: siblingCounts.get(student.id) ?? 0,
     };

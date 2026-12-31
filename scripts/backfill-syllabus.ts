@@ -1,7 +1,7 @@
-import { PrismaClient } from "@prisma/client";
+import { branchArg, requireBranch } from "./lib/branchDatabase";
 import { buildSubjects, syllabusFor, type Stream } from "../prisma/seed-data";
 
-const prisma = new PrismaClient();
+let disconnect: (() => Promise<void>) | undefined;
 
 const streamByName = new Map<string, Stream>(
   buildSubjects().map((subject) => [subject.name, subject.stream]),
@@ -10,6 +10,10 @@ const streamByName = new Map<string, Stream>(
 const FORCE = process.argv.includes("--force");
 
 async function main() {
+  const { prisma, source } = await requireBranch(branchArg());
+  disconnect = () => prisma.$disconnect();
+  console.log(`Updating ${source}.`);
+
   const subjects = await prisma.subject.findMany({
     select: {
       id: true,
@@ -58,4 +62,4 @@ main()
     console.error(error);
     process.exitCode = 1;
   })
-  .finally(() => prisma.$disconnect());
+  .finally(() => disconnect?.());

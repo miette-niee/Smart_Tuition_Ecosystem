@@ -21,7 +21,7 @@ import { activeMutesForDisplay } from "@/services/moderation/mutes";
 import {
   DAY_NAMES,
   formatAddress,
-  formatDateNumeric,
+  formatDate,
   formatDateTime,
   formatTimeRange,
   humanise,
@@ -237,7 +237,7 @@ export default async function TutorStudentDetailPage({
     {
       key: "date",
       header: "Date",
-      render: (row) => <MetaItem icon={Calendar}>{formatDateNumeric(row.date)}</MetaItem>,
+      render: (row) => <MetaItem icon={Calendar}>{formatDate(row.date)}</MetaItem>,
     },
     { key: "subject", header: "Subject", render: (row) => row.subject },
     {
@@ -265,7 +265,7 @@ export default async function TutorStudentDetailPage({
     {
       key: "date",
       header: "Date",
-      render: (row) => <MetaItem icon={Calendar}>{formatDateNumeric(row.date)}</MetaItem>,
+      render: (row) => <MetaItem icon={Calendar}>{formatDate(row.date)}</MetaItem>,
     },
     {
       key: "score",
@@ -288,7 +288,7 @@ export default async function TutorStudentDetailPage({
     {
       key: "due",
       header: "Due",
-      render: (row) => <MetaItem icon={Calendar}>{formatDateNumeric(row.dueDate)}</MetaItem>,
+      render: (row) => <MetaItem icon={Calendar}>{formatDate(row.dueDate)}</MetaItem>,
     },
     {
       key: "status",

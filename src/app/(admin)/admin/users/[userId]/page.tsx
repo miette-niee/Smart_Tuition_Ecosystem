@@ -22,7 +22,6 @@ import { AdminMfaCard } from "@/components/feature/AdminMfaCard";
 import {
   DAY_NAMES,
   formatDate,
-  formatDateNumeric,
   formatMoney,
   formatTimeRange,
   humanise,
@@ -640,7 +639,7 @@ async function DriverDetail({ userId }: { userId: string }) {
                   {driver.licenseExpiry && (
                     <Calendar className="h-3.5 w-3.5 shrink-0" aria-hidden />
                   )}
-                  {driver.licenseExpiry ? formatDateNumeric(driver.licenseExpiry) : "—"}
+                  {driver.licenseExpiry ? formatDate(driver.licenseExpiry) : "—"}
                 </span>
               </p>
               <p>

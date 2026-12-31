@@ -5,7 +5,6 @@ import { redirect } from "next/navigation";
 import { InvoiceStatus, Prisma, Role } from "@prisma/client";
 import { prisma } from "@/models/db/prisma";
 import { requireRoleForAction } from "@/middleware/auth/guards";
-import { invoiceUpdateSchema } from "@/models/validation/schemas";
 import { computeTotals } from "@/services/billing/money";
 import { defaultDueDateForPeriod, isSameUtcDay, nextBillingPeriod } from "@/services/billing/periods";
 import { chargesForStudents, type ChargeLine } from "@/services/billing/charges";
@@ -19,68 +18,10 @@ import {
   type InvoiceChargeConfig,
 } from "@/lib/invoice-charges";
 import { formatDate, formatMoney } from "@/lib/format";
+import { roundMoney } from "@/lib/numbers";
 import { invoiceRaised, partPaymentReceived, paymentReceived } from "@/services/notifications/alerts";
-import { fail, firstErrors, guarded, ok, type ActionResult } from "./result";
+import { fail, guarded, ok, type ActionResult } from "./result";
 import { findOrCreateMonthPeriod } from "@/services/periods";
-
-export async function updateInvoice(
-  _prev: ActionResult | null,
-  formData: FormData,
-): Promise<ActionResult> {
-  return guarded(async () => {
-    await requireRoleForAction(Role.ADMIN, Role.SYSTEM_ADMIN);
-
-    const parsed = invoiceUpdateSchema.safeParse({
-      id: formData.get("id"),
-      status: formData.get("status"),
-      amount: formData.get("amount") ?? undefined,
-      note: formData.get("note") ?? "",
-    });
-    if (!parsed.success) {
-      return fail(
-        "Check the fields below.",
-        firstErrors(parsed.error.flatten().fieldErrors),
-      );
-    }
-
-    const invoice = await prisma.invoice.findUnique({
-      where: { id: parsed.data.id },
-    });
-    if (!invoice) return fail("That invoice no longer exists.");
-
-    const totals = computeTotals(
-      parsed.data.amount ?? Number(invoice.subtotal),
-      formData.get("discountAmount") ?? Number(invoice.discountAmount),
-      await getServiceTaxRate(),
-    );
-
-    if (totals.subtotal <= 0) {
-      return fail("Check the fields below.", {
-        amount: "Enter the amount to bill.",
-      });
-    }
-
-    await prisma.invoice.update({
-      where: { id: invoice.id },
-      data: {
-        status: parsed.data.status,
-        subtotal: totals.subtotal,
-        discountAmount: totals.discount,
-        taxRate: totals.taxRate,
-        taxAmount: totals.taxAmount,
-        total: totals.total,
-        note: parsed.data.note || invoice.note,
-        paidAt:
-          parsed.data.status === "PAID"
-            ? (invoice.paidAt ?? new Date())
-            : null,
-      },
-    });
-
-    revalidatePath("/", "layout");
-    return ok("Invoice updated.");
-  });
-}
 
 export async function updateInvoiceFull(
   _prev: ActionResult | null,
@@ -154,10 +95,6 @@ export async function updateInvoiceFull(
 
   if (result.ok) redirect(`/admin/fees/${id}`);
   return result;
-}
-
-function roundMoney(value: number): number {
-  return Math.round(value * 100) / 100;
 }
 
 interface LineOverrides {

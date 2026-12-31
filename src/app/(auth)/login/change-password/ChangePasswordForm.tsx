@@ -5,7 +5,6 @@ import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { changePasswordFirstLogin } from "@/services/actions/changePassword";
 import type { ActionResult } from "@/services/actions/result";
-import { signOutAction } from "@/services/actions/auth";
 import { Button } from "@/components/ui/Button";
 import { Field, controlClasses, controlErrorClasses } from "@/components/ui/Field";
 import { ErrorState } from "@/components/ui/EmptyState";
@@ -157,7 +156,7 @@ export function ChangePasswordForm({ offerOptionalMfa }: { offerOptionalMfa: boo
         </Button>
       </form>
 
-      <form action={signOutAction} className="mt-6 border-t border-border pt-4">
+      <form action="/api/auth/sign-out" method="post" className="mt-6 border-t border-border pt-4">
         <button type="submit" className="text-sm text-secondary underline hover:text-primary">
           Sign out
         </button>

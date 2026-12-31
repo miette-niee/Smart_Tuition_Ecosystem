@@ -31,6 +31,11 @@ vi.mock("@/lib/tenancy/resolveBranchFromHost", () => ({
   })),
 }));
 
+vi.mock("@/middleware/auth/accountState", () => ({
+  isSessionCurrent: vi.fn(async () => true),
+  readCredentialStamp: vi.fn(async () => "test-credential-stamp"),
+}));
+
 vi.mock("@/lib/tenancy/context", () => ({
   resolveActiveBranchContext: vi.fn(async () => ({
     branchId: "00000000-0000-7000-8000-0000000000b1",

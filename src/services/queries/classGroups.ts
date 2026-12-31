@@ -4,7 +4,7 @@ import { loadConversationMessages, type LoadedConversationMessage } from "@/serv
 import { classGroupName } from "@/services/messaging/classGroups";
 import { DAY_NAMES, formatTimeRange } from "@/lib/format";
 
-export interface ClassGroupThread {
+interface ClassGroupThread {
   id: string;
   courseOfferingId: string;
   name: string;
@@ -24,7 +24,7 @@ export interface ClassGroupThread {
   } | null;
 }
 
-export interface StartableClassGroup {
+interface StartableClassGroup {
   courseOfferingId: string;
   name: string;
   studentCount: number;

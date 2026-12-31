@@ -7,14 +7,14 @@ import {
 } from "@/services/content/registry";
 import { asToneCode, type ToneCode } from "@/services/content/resolve";
 
-export interface ResolvedContent {
+interface ResolvedContent {
   key: string;
   title: string;
   subtitle?: string;
   edited: boolean;
 }
 
-export interface ResolvedBlock {
+interface ResolvedBlock {
   id: string;
   heading: string | null;
   body: string | null;

@@ -6,6 +6,7 @@ import {
   getCoverGaps,
   getLeaveFrequency,
   listCoverRequests,
+  type LeaveFrequencyRow,
 } from "@/services/queries/cover";
 import { getLeaveDaysWarningThreshold } from "@/services/queries/settings";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -24,7 +25,6 @@ import {
   formatTimeRange,
   humanise,
 } from "@/lib/format";
-import type { LeaveFrequencyRow } from "@/services/queries/cover";
 import { FilterBar } from "@/components/ui/FilterBar";
 import { plural, shareOf } from "@/lib/statInsights";
 
@@ -246,7 +246,14 @@ export default async function CoverPage({
                       )}
 
                       {anyoneFree ? (
-                        <CoverPicker gap={gap} />
+                        <CoverPicker
+                          gap={{
+                            id: gap.id,
+                            assigned: gap.assigned,
+                            coverTutorId: gap.coverTutorId,
+                            candidates: gap.candidates,
+                          }}
+                        />
                       ) : (
                         <NobodyFree />
                       )}

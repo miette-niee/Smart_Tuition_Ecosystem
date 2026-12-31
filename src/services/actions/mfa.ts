@@ -10,6 +10,7 @@ import {
 } from "@/services/people/recovery-codes";
 import { unstable_update } from "@/middleware/auth/auth";
 import { getSessionMfaState, requireRoleForAction } from "@/middleware/auth/guards";
+import { isEnrollmentTicketValid, issueEnrollmentTicket } from "@/middleware/auth/enrollmentTicket";
 import { clientIp, isRateLimited, recordAttempt } from "@/middleware/auth/rateLimit";
 import {
   decryptTotpSecret,
@@ -29,8 +30,8 @@ async function markMfaVerified(): Promise<void> {
   await unstable_update({ user: { mfaVerified: true } });
 }
 
-export type EnrollResult =
-  | { ok: true; recoveryCodes: string[] }
+type EnrollResult =
+  | { ok: true; recoveryCodes: string[]; ticket: string }
   | { ok: false; error: string };
 
 export async function confirmTotpEnrollment(
@@ -39,6 +40,12 @@ export async function confirmTotpEnrollment(
 ): Promise<EnrollResult> {
   const state = await getSessionMfaState();
   if (!state) return { ok: false, error: "Sign in to continue." };
+
+  const ipKey = `mfa:ip:${await clientIp()}`;
+  const userKey = `mfa:user:${state.user.id}`;
+  if ((await isRateLimited(ipKey, MAX_MFA_ATTEMPTS)) || (await isRateLimited(userKey, MAX_MFA_ATTEMPTS))) {
+    return { ok: false, error: TOO_MANY_ATTEMPTS_MESSAGE };
+  }
 
   const existing = await prisma.user.findUnique({
     where: { id: state.user.id },
@@ -49,15 +56,17 @@ export async function confirmTotpEnrollment(
   }
 
   if (!verifyTotpCode(secret, code)) {
+    await Promise.all([recordAttempt(ipKey), recordAttempt(userKey)]);
     return { ok: false, error: GENERIC_CODE_ERROR };
   }
 
+  const enrolledAt = new Date();
   const recoveryCodes = generateRecoveryCodes();
   await prisma.user.update({
     where: { id: state.user.id },
     data: {
       totpSecret: encryptTotpSecret(secret),
-      totpEnabledAt: new Date(),
+      totpEnabledAt: enrolledAt,
     },
   });
   await storeRecoveryCodes(state.user.id, await hashRecoveryCodes(recoveryCodes));
@@ -66,10 +75,10 @@ export async function confirmTotpEnrollment(
     at: new Date().toISOString().slice(0, 16),
   });
 
-  return { ok: true, recoveryCodes };
+  return { ok: true, recoveryCodes, ticket: issueEnrollmentTicket(state.user.id, enrolledAt) };
 }
 
-export async function finishTotpEnrollment(): Promise<ActionResult> {
+export async function finishTotpEnrollment(ticket: string): Promise<ActionResult> {
   const state = await getSessionMfaState();
   if (!state) return fail("Sign in to continue.");
 
@@ -79,6 +88,9 @@ export async function finishTotpEnrollment(): Promise<ActionResult> {
   });
   if (!user?.totpEnabledAt) {
     return fail("Set up your authenticator before continuing.");
+  }
+  if (!isEnrollmentTicketValid(ticket, state.user.id, user.totpEnabledAt)) {
+    return fail("That took too long. Sign out, sign in again and enter a code from your authenticator app.");
   }
 
   await markMfaVerified();
@@ -155,6 +167,8 @@ export async function unbindOwnTotp(
   return guarded(async () => {
     const state = await getSessionMfaState();
     if (!state) return fail("Sign in to continue.");
+    if (state.mustChangePassword) return fail("Set your own password before continuing.");
+    if (!state.mfaVerified) return fail("Finish signing in with your authenticator app first.");
 
     const ipKey = `mfa-unbind:ip:${await clientIp()}`;
     const userKey = `mfa-unbind:user:${state.user.id}`;

@@ -12,7 +12,7 @@ import {
 import { MAX_ATTACHMENTS } from "@/lib/attachment-limits";
 import type { AiModelId } from "@/lib/ai-models";
 
-export type AiAskResult =
+type AiAskResult =
   | { ok: true; reply: string; conversationId: string; model: AiModelId; costUsd: number }
   | { ok: false; error: string };
 

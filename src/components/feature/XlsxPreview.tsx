@@ -18,25 +18,22 @@ export function XlsxPreview({ url, fileName }: { url: string; fileName: string }
       if (!response.ok) throw new Error(String(response.status));
       const buffer = await response.arrayBuffer();
       if (cancelled) return;
-      const ExcelJS = (await import("exceljs")).default;
-      const workbook = new ExcelJS.Workbook();
-      await workbook.xlsx.load(buffer);
+      const XLSX = await import("xlsx");
       if (cancelled) return;
+      const workbook = XLSX.read(buffer, { type: "array", nodim: true });
+      const sheet = workbook.Sheets[workbook.SheetNames[0]];
+      const used = sheet?.["!ref"] ? XLSX.utils.decode_range(sheet["!ref"]).e : null;
+      const table = used
+        ? XLSX.utils.sheet_to_json<string[]>(sheet, {
+            header: 1,
+            raw: false,
+            blankrows: false,
+            range: { s: { r: 0, c: 0 }, e: used },
+          })
+        : [];
 
-      const sheet = workbook.worksheets[0];
-      const table: string[][] = [];
-      sheet?.eachRow((row) => {
-        if (table.length >= MAX_ROWS) return;
-        const cells: string[] = [];
-        row.eachCell({ includeEmpty: true }, (cell) => {
-          const value = cell.value;
-          cells.push(value === null || value === undefined ? "" : String(cell.text ?? value));
-        });
-        table.push(cells);
-      });
-
-      setRows(table);
-      setExtraSheets(Math.max(0, workbook.worksheets.length - 1));
+      setRows(table.slice(0, MAX_ROWS));
+      setExtraSheets(Math.max(0, workbook.SheetNames.length - 1));
       setStatus("ready");
     })().catch(() => {
       if (!cancelled) setStatus("failed");

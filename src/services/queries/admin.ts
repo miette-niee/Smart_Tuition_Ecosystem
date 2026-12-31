@@ -15,7 +15,7 @@ import { addDays, startOfToday } from "./common";
 import { toSkipTake, type TableParams } from "./table";
 import { monthlyAttendanceRates } from "@/lib/insights";
 
-export const STUDENT_ATTENDANCE_TREND_MONTHS = 6;
+const STUDENT_ATTENDANCE_TREND_MONTHS = 6;
 
 export async function getAdminOverview() {
   const today = startOfToday();
@@ -123,7 +123,6 @@ export async function listUsersPaged(params: TableParams) {
       status: true,
       createdAt: true,
       lastLoginAt: true,
-      aiAccessBlock: { select: { userId: true } },
     },
   });
 
@@ -343,13 +342,10 @@ export async function listInvoicesPaged(params: TableParams) {
         id: true,
         invoiceNumber: true,
         period: { select: { code: true } },
-        subtotal: true,
         discountAmount: true,
         total: true,
         status: true,
         dueDate: true,
-        paidAt: true,
-        note: true,
         studentId: true,
         autoBilled: true,
         student: { select: { user: { select: { name: true } } } },
@@ -374,7 +370,6 @@ export async function listInvoicesPaged(params: TableParams) {
     rows: rows.map((row) => ({
       ...row,
       period: row.period.code,
-      subtotal: Number(row.subtotal),
       discountAmount: Number(row.discountAmount),
       total: Number(row.total),
       lateCount: lateCounts.get(row.studentId) ?? 0,
@@ -410,7 +405,7 @@ export async function getFamiliesWithOutstanding() {
     where: { deletedAt: null },
     select: {
       id: true,
-      user: { select: { name: true, email: true } },
+      user: { select: { name: true } },
       children: {
         select: {
           student: {
@@ -426,7 +421,6 @@ export async function getFamiliesWithOutstanding() {
                   period: { select: { code: true } },
                   total: true,
                   dueDate: true,
-                  status: true,
                 },
               },
             },
@@ -443,7 +437,6 @@ export async function getFamiliesWithOutstanding() {
     .map((parent) => ({
       parentId: parent.id,
       parentName: parent.user.name,
-      parentEmail: parent.user.email,
       children: parent.children.map((link) => ({
         studentId: link.student.id,
         name: link.student.user.name,
@@ -453,7 +446,6 @@ export async function getFamiliesWithOutstanding() {
           period: invoice.period.code,
           total: Number(invoice.total),
           dueDate: invoice.dueDate,
-          status: invoice.status,
         })),
       })),
     }))
@@ -636,7 +628,6 @@ export async function getStudentDetail(studentId: string, tutorId?: string) {
     select: {
       id: true,
       school: true,
-      enrolledOn: true,
       user: {
         select: {
           id: true,
@@ -764,7 +755,7 @@ export async function getStudentDetail(studentId: string, tutorId?: string) {
         courseOffering: { select: { subject: { select: { name: true } } } },
         submissions: {
           where: { studentId },
-          select: { status: true, submittedAt: true, score: true },
+          select: { status: true, score: true },
         },
       },
       orderBy: { dueDate: "desc" },
@@ -806,8 +797,7 @@ export async function getStudentDetail(studentId: string, tutorId?: string) {
       paid += total;
       if (invoice.paidAt && invoice.paidAt > invoice.dueDate) lateCount++;
       else onTimeCount++;
-    } else if (invoice.status === "CANCELLED") {
-    } else {
+    } else if (invoice.status !== "CANCELLED") {
       outstanding += total;
       if (invoice.status === "OVERDUE") lateCount++;
     }
@@ -827,7 +817,6 @@ export async function getStudentDetail(studentId: string, tutorId?: string) {
     state: student.user.state,
     postcode: student.user.postcode,
     school: student.school,
-    enrolledOn: student.enrolledOn,
     gradeLevel: student.gradeLevel.label,
     guardians: student.guardians,
     tutorNotes: tutorNotes.map((note) => ({
@@ -892,16 +881,11 @@ export async function getStudentDetail(studentId: string, tutorId?: string) {
       subject: row.courseOffering.subject.name,
       dueDate: row.dueDate,
       submitted: row.submissions[0]?.status === "SUBMITTED",
-      submittedAt: row.submissions[0]?.submittedAt ?? null,
       score: row.submissions[0]?.score ?? null,
     })),
     subjects: [...new Set(enrolments.map((row) => row.courseOffering.subject.name))],
   };
 }
-
-export type StudentDetail = NonNullable<
-  Awaited<ReturnType<typeof getStudentDetail>>
->;
 
 const MC_PERSON = { select: { name: true } } as const;
 const MC_APPLICANT = { select: { id: true, name: true } } as const;
@@ -980,11 +964,9 @@ export async function listDecidedMCApplications(params: TableParams) {
       approvalRequestId: true,
       dateFrom: true,
       dateTo: true,
-      dayPart: true,
       onBehalfOfStudentId: true,
       daysDeducted: true,
-      category: true,
-      leaveType: { select: { label: true } },
+      category: { select: { label: true } },
       approvalRequest: {
         select: {
           requesterRole: true,
@@ -1011,10 +993,8 @@ export async function listDecidedMCApplications(params: TableParams) {
     id: detail.approvalRequestId,
     dateFrom: detail.dateFrom,
     dateTo: detail.dateTo,
-    dayPart: detail.dayPart,
     onBehalfOfStudentId: detail.onBehalfOfStudentId,
     category: detail.category,
-    leaveType: detail.leaveType,
     applicantRole: detail.approvalRequest.requesterRole,
     reason: detail.approvalRequest.reason,
     status: detail.approvalRequest.status,
@@ -1027,7 +1007,7 @@ export async function listDecidedMCApplications(params: TableParams) {
 
   const named = await withOnBehalfNames(rows);
   return {
-    rows: named.map((row, i) => ({
+    rows: named.map(({ onBehalfOfStudentId: _onBehalfOfStudentId, ...row }, i) => ({
       ...row,
       daysDeducted: details[i].daysDeducted === null ? null : Number(details[i].daysDeducted),
     })),
@@ -1496,7 +1476,7 @@ export async function getLookupTables() {
 export async function listHolidays() {
   const holidays = await prisma.holiday.findMany({
     orderBy: { date: "asc" },
-    include: { holidayType: { select: { code: true } } },
+    select: { id: true, date: true, label: true, holidayType: { select: { code: true } } },
   });
   return holidays.map(({ holidayType, ...holiday }) => ({
     ...holiday,
@@ -1510,7 +1490,6 @@ export async function getTutorDetail(userId: string) {
     select: {
       id: true,
       bio: true,
-      specialty: true,
       qualification: true,
       user: {
         select: {
@@ -1527,9 +1506,6 @@ export async function getTutorDetail(userId: string) {
             orderBy: { createdAt: "asc" },
           },
           employmentProfile: { select: { hourlyRate: true, joinedOn: true } },
-          personMedicalProfile: {
-            select: { medicalNotes: true, allergies: true, insuranceCompanyName: true, hospitalPhone: true },
-          },
         },
       },
       offerings: {
@@ -1558,7 +1534,7 @@ export async function getTutorDetail(userId: string) {
       subjectTeachingDetailTutors: {
         include: {
           subject: { include: { gradeLevel: true } },
-          approvalRequest: { select: { status: true, reason: true, reviewNote: true, createdAt: true } },
+          approvalRequest: { select: { status: true, reason: true } },
         },
         orderBy: { approvalRequest: { createdAt: "desc" } },
       },
@@ -1573,15 +1549,10 @@ export async function getTutorDetail(userId: string) {
     phone: tutor.user.phone,
     address: formatAddress(tutor.user),
     bio: tutor.bio,
-    specialty: tutor.specialty,
     qualification: tutor.qualification,
     hourlyRate: tutor.user.employmentProfile?.hourlyRate ? Number(tutor.user.employmentProfile.hourlyRate) : null,
     joinedOn: tutor.user.employmentProfile?.joinedOn ?? null,
     emergencyContacts: tutor.user.emergencyContacts,
-    medicalNotes: tutor.user.personMedicalProfile?.medicalNotes ?? null,
-    allergies: tutor.user.personMedicalProfile?.allergies ?? null,
-    insuranceCompanyName: tutor.user.personMedicalProfile?.insuranceCompanyName ?? null,
-    hospitalPhone: tutor.user.personMedicalProfile?.hospitalPhone ?? null,
     classes: tutor.offerings.map((offering) => ({
       id: offering.id,
       subjectId: offering.subject.id,
@@ -1607,13 +1578,9 @@ export async function getTutorDetail(userId: string) {
       gradeLevel: request.subject.gradeLevel.label,
       reason: request.approvalRequest.reason,
       status: request.approvalRequest.status,
-      reviewNote: request.approvalRequest.reviewNote,
-      createdAt: request.approvalRequest.createdAt,
     })),
   };
 }
-
-export type TutorDetail = NonNullable<Awaited<ReturnType<typeof getTutorDetail>>>;
 
 export async function getParentDetail(userId: string) {
   const parent = await prisma.parentProfile.findUnique({
@@ -1657,8 +1624,6 @@ export async function getParentDetail(userId: string) {
   };
 }
 
-export type ParentDetail = NonNullable<Awaited<ReturnType<typeof getParentDetail>>>;
-
 export async function getDriverDetail(userId: string) {
   const driver = await prisma.driverProfile.findUnique({
     where: { userId },
@@ -1680,9 +1645,6 @@ export async function getDriverDetail(userId: string) {
           emergencyContacts: {
             select: { id: true, name: true, phone: true, email: true },
             orderBy: { createdAt: "asc" },
-          },
-          personMedicalProfile: {
-            select: { medicalNotes: true, allergies: true, insuranceCompanyName: true, hospitalPhone: true },
           },
         },
       },
@@ -1711,10 +1673,6 @@ export async function getDriverDetail(userId: string) {
     phone: driver.user.phone,
     address: formatAddress(driver.user),
     emergencyContacts: driver.user.emergencyContacts,
-    medicalNotes: driver.user.personMedicalProfile?.medicalNotes ?? null,
-    allergies: driver.user.personMedicalProfile?.allergies ?? null,
-    insuranceCompanyName: driver.user.personMedicalProfile?.insuranceCompanyName ?? null,
-    hospitalPhone: driver.user.personMedicalProfile?.hospitalPhone ?? null,
     licenseNumber: driver.licenseNumber,
     licenseExpiry: driver.licenseExpiry,
     vehiclePlate: driver.driverVehicleAssignmentDrivers[0]?.vehicle.plate ?? null,
@@ -1729,8 +1687,6 @@ export async function getDriverDetail(userId: string) {
     })),
   };
 }
-
-export type DriverDetail = NonNullable<Awaited<ReturnType<typeof getDriverDetail>>>;
 
 export async function getStaffDetail(userId: string) {
   const user = await prisma.user.findUnique({
@@ -1748,14 +1704,6 @@ export async function getStaffDetail(userId: string) {
       createdAt: true,
       employmentProfile: {
         select: { jobTitle: true, department: true, joinedOn: true },
-      },
-      personMedicalProfile: {
-        select: {
-          medicalNotes: true,
-          allergies: true,
-          insuranceCompanyName: true,
-          hospitalPhone: true,
-        },
       },
       emergencyContacts: {
         select: { id: true, name: true, phone: true, email: true },
@@ -1775,11 +1723,5 @@ export async function getStaffDetail(userId: string) {
     department: user.employmentProfile?.department ?? null,
     joinedOn: user.employmentProfile?.joinedOn ?? user.createdAt,
     emergencyContacts: user.emergencyContacts,
-    medicalNotes: user.personMedicalProfile?.medicalNotes ?? null,
-    allergies: user.personMedicalProfile?.allergies ?? null,
-    insuranceCompanyName: user.personMedicalProfile?.insuranceCompanyName ?? null,
-    hospitalPhone: user.personMedicalProfile?.hospitalPhone ?? null,
   };
 }
-
-export type StaffDetail = NonNullable<Awaited<ReturnType<typeof getStaffDetail>>>;

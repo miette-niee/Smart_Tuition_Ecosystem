@@ -1,7 +1,7 @@
 import type { DayPart } from "@prisma/client";
 import { startOfUtcDay, toDateKey } from "@/lib/dateTime";
 
-export interface ClosedDates {
+interface ClosedDates {
   has(dateKey: string): boolean;
 }
 
@@ -40,7 +40,7 @@ export function coversSession(
     : sessionStartMinutes >= noon;
 }
 
-export interface LeaveCheck {
+interface LeaveCheck {
   ok: boolean;
   reason?: string;
 }

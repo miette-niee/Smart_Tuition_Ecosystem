@@ -96,11 +96,8 @@ async function main() {
               .split("\n")
               .map((line) => line.trim())
               .filter((line) => /^\d{14}_[a-z0-9_]+$/i.test(line));
-            console.log(
-              names.length > 0
-                ? `${names.length} pending: ${names.join(", ")}`
-                : `pending\n${redactCredentials(output).trim()}`,
-            );
+            if (names.length === 0) throw error;
+            console.log(`${names.length} pending: ${names.join(", ")}`);
           }
           continue;
         }
@@ -125,17 +122,19 @@ async function main() {
             ? `${error.message}\n${String((error as { stderr?: Buffer | string }).stderr ?? "")}`.trim()
             : String(error),
         );
-        await controlPlane.branchMigrationRun
-          .create({
-            data: {
-              branchId: branch.id,
-              migrationName: "deploy",
-              status: "FAILED",
-              error: message.slice(0, 4000),
-            },
-          })
-          .catch(() => {
-          });
+        if (!args.dryRun) {
+          await controlPlane.branchMigrationRun
+            .create({
+              data: {
+                branchId: branch.id,
+                migrationName: "deploy",
+                status: "FAILED",
+                error: message.slice(0, 4000),
+              },
+            })
+            .catch(() => {
+            });
+        }
         console.log("FAILED");
         console.error(`      ${message.split("\n").slice(0, 4).join("\n      ")}`);
       }

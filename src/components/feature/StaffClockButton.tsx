@@ -1,19 +1,16 @@
 "use client";
 
 import { useTransition } from "react";
-import { LogIn, LogOut, Loader2 } from "lucide-react";
+import { LogIn, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { staffClockIn, staffClockOut } from "@/services/actions/staffAttendance";
 import { formatTime12h } from "@/lib/format";
-import { cn } from "@/lib/cn";
 
 export function StaffClockButton({
   today,
-  variant = "button",
 }: {
   today: { clockInAt: Date | null; clockOutAt: Date | null } | null;
-  variant?: "button" | "tab";
 }) {
   const [pending, startTransition] = useTransition();
   const toast = useToast();
@@ -48,32 +45,6 @@ export function StaffClockButton({
         );
       },
       { enableHighAccuracy: true, timeout: 15_000, maximumAge: 0 },
-    );
-  }
-
-  if (variant === "tab") {
-    const clockedOut = Boolean(today?.clockOutAt);
-    const clockedIn = Boolean(today?.clockInAt) && !clockedOut;
-    const Icon = clockedIn ? LogOut : LogIn;
-    const label = clockedOut ? "Clocked Out" : clockedIn ? "Clock Out" : "Clock In";
-
-    return (
-      <button
-        type="button"
-        disabled={clockedOut || pending}
-        onClick={() => handleClick(clockedIn ? "out" : "in")}
-        className={cn(
-          "flex min-h-[56px] flex-1 flex-col items-center justify-center gap-1 px-1 py-2 text-[11px] transition-colors active:bg-surface",
-          clockedOut ? "text-secondary/50" : "text-secondary",
-        )}
-      >
-        {pending ? (
-          <Loader2 className="h-5 w-5 animate-spin" aria-hidden />
-        ) : (
-          <Icon className="h-5 w-5" aria-hidden strokeWidth={2} />
-        )}
-        <span className="truncate">{label}</span>
-      </button>
     );
   }
 

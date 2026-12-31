@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { DataTable, type DataColumn } from "@/components/ui/DataTable";
 import { cn } from "@/lib/cn";
 import {
-  formatDateNumeric,
+  formatDate,
   formatMoney,
   humanise,
   invoiceDueTone,
@@ -99,7 +99,7 @@ export function InvoicesTable({
         return (
           <span className={cn("flex items-center gap-1.5", DUE_TONE_TEXT[dueTone])}>
             <Calendar className="h-3.5 w-3.5 shrink-0" aria-hidden />
-            {formatDateNumeric(row.dueDate)}
+            {formatDate(row.dueDate)}
             {dueToday && <Badge tone="error">Due</Badge>}
           </span>
         );

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { BookOpen, Calendar, Clock, ListChecks, Plus, Radio } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
-import { Badge, type BadgeTone } from "@/components/ui/Badge";
+import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -16,16 +16,9 @@ import {
   formatDate,
   formatDateTime,
   isClassworkArchived,
+  submissionTone,
 } from "@/lib/format";
 import type { getClassworkOverviewForTutor } from "@/services/queries/tutor";
-
-function submissionTone(submitted: number, total: number): BadgeTone {
-  if (total === 0) return "neutral";
-  const doubled = submitted * 2;
-  if (doubled < total) return "error";
-  if (doubled === total) return "warning";
-  return "success";
-}
 
 const DUE_TONE_CLASS: Record<"error" | "warning" | "neutral", string> = {
   error: "text-error",

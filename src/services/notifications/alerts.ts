@@ -16,11 +16,6 @@ async function allOf(tasks: Promise<void>[]): Promise<void> {
   await Promise.all(tasks);
 }
 
-/**
- * Where a "check your security settings" notification should send a role.
- * PARENT has no settings/profile page yet, so those notifications stay
- * unlinked for that role rather than pointing at a page that doesn't exist.
- */
 function settingsProfileHref(role: Role | undefined): string | undefined {
   switch (role) {
     case Role.ADMIN:

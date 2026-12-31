@@ -5,7 +5,7 @@ import { ApprovalKind, Role } from "@prisma/client";
 import { prisma } from "@/models/db/prisma";
 import { requireRoleForAction, requireTutorProfile } from "@/middleware/auth/guards";
 import {
-  teachingRequestReviewSchema,
+  requestReviewSchema,
   teachingRequestSchema,
   tutorSubjectRemoveSchema,
 } from "@/models/validation/schemas";
@@ -114,7 +114,7 @@ export async function reviewTeachingRequest(
   return guarded(async () => {
     const admin = await requireRoleForAction(Role.ADMIN, Role.SYSTEM_ADMIN);
 
-    const parsed = teachingRequestReviewSchema.safeParse({
+    const parsed = requestReviewSchema.safeParse({
       id: formData.get("id"),
       decision: formData.get("decision"),
       reviewNote: formData.get("reviewNote") ?? undefined,

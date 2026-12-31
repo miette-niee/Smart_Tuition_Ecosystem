@@ -1,14 +1,12 @@
-export interface InvoiceTotals {
+import { roundMoney } from "@/lib/numbers";
+
+interface InvoiceTotals {
   subtotal: number;
   discount: number;
   taxable: number;
   taxRate: number;
   taxAmount: number;
   total: number;
-}
-
-function sen(value: number): number {
-  return Math.round(value * 100) / 100;
 }
 
 function toNumber(value: unknown): number {
@@ -26,16 +24,16 @@ export function computeTotals(
   const discountValue = Math.min(subtotal, Math.max(0, toNumber(discount)));
   const rate = Math.max(0, Math.min(100, toNumber(taxRate)));
 
-  const taxable = sen(subtotal - discountValue);
-  const taxAmount = sen((taxable * rate) / 100);
+  const taxable = roundMoney(subtotal - discountValue);
+  const taxAmount = roundMoney((taxable * rate) / 100);
 
   return {
-    subtotal: sen(subtotal),
-    discount: sen(discountValue),
+    subtotal: roundMoney(subtotal),
+    discount: roundMoney(discountValue),
     taxable,
     taxRate: rate,
     taxAmount,
-    total: sen(taxable + taxAmount),
+    total: roundMoney(taxable + taxAmount),
   };
 }
 

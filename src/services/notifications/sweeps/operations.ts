@@ -1,6 +1,6 @@
 import { ApprovalKind, Role } from "@prisma/client";
 import { prisma } from "@/models/db/prisma";
-import { addDays, startOfToday, toDateKey } from "@/lib/dateTime";
+import { addDays, dayKey, startOfToday, toDateKey } from "@/lib/dateTime";
 import { getRolloverStatus } from "@/services/rollover";
 import { overdueCronJobs } from "../cronHeartbeat";
 import {
@@ -27,10 +27,6 @@ const AGEING_QUEUES: { kind: ApprovalKind; label: string }[] = [
   { kind: ApprovalKind.ROUTE_CHANGE, label: "route change" },
   { kind: ApprovalKind.EXPENSE_CLAIM, label: "expense claim" },
 ];
-
-function dayKey(): string {
-  return toDateKey(startOfToday());
-}
 
 export async function sweepAgeingRequests(): Promise<number> {
   const cutoff = addDays(startOfToday(), -AGEING_DAYS);

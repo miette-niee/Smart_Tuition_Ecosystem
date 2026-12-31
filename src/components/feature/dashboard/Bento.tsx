@@ -1,6 +1,6 @@
 import { cn } from "@/lib/cn";
 
-export type BentoSpan = "third" | "half" | "twoThirds" | "full";
+type BentoSpan = "third" | "half" | "twoThirds" | "full";
 
 const POP =
   "sm:transition sm:duration-200 sm:hover:-translate-y-1 sm:*:transition-[border-color,box-shadow] sm:*:duration-200 sm:hover:*:border-secondary sm:hover:*:shadow-lg";

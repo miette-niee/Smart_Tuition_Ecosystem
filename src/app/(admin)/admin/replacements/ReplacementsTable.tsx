@@ -118,7 +118,7 @@ export function ReplacementsTable({
                     <td className="max-w-xs px-4 py-3 align-top">
                       <p
                         className="truncate text-secondary"
-                        title={row.reason ?? ""}
+                        title={row.reason}
                       >
                         {row.reason || "—"}
                       </p>

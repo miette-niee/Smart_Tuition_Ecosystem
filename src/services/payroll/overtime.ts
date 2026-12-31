@@ -27,11 +27,11 @@ export function overtimeMinutesForDay(clockOutAt: Date | null): number {
   return Math.max(0, minutesOfDay - WORKDAY_END_MINUTES);
 }
 
-export function statutoryHourlyRate(baseSalary: number): number {
+function statutoryHourlyRate(baseSalary: number): number {
   return baseSalary / NORMAL_WORK_DAYS_PER_MONTH / NORMAL_HOURS_PER_DAY;
 }
 
-export interface OvertimeRateSettings {
+interface OvertimeRateSettings {
   belowThresholdRateRm: number | null;
   belowThresholdMultiplier: number | null;
   aboveThresholdRateRm: number | null;
@@ -85,7 +85,7 @@ export async function setOvertimeRateSettings(
   ]);
 }
 
-export interface OvertimePay {
+interface OvertimePay {
   hours: number;
   rate: number;
   amount: number;

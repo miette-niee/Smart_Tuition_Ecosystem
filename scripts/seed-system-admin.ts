@@ -1,23 +1,30 @@
-import "./lib/loadEnv.mjs";
 import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
-import { PrismaClient, Role } from "@prisma/client";
+import { type PrismaClient, Role } from "@prisma/client";
+import { branchArg, requireBranch } from "./lib/branchDatabase";
 
-const prisma = new PrismaClient();
+let prisma: PrismaClient;
 
 function generatePassword(): string {
   return randomBytes(12).toString("base64url");
 }
 
 async function main() {
-  const email = process.argv[2]?.toLowerCase().trim();
-  const name = process.argv[3]?.trim() || "System Admin";
+  const args = process.argv.slice(2);
+  const flag = args.indexOf("--branch");
+  if (flag !== -1) args.splice(flag, 2);
+  const email = args[0]?.toLowerCase().trim();
+  const name = args[1]?.trim() || "System Admin";
 
   if (!email || !/^\S+@\S+\.\S+$/.test(email)) {
-    console.error("Usage: npx tsx scripts/seed-system-admin.ts <email> [name]");
+    console.error("Usage: npx tsx scripts/seed-system-admin.ts <email> [name] --branch <slug>");
     process.exitCode = 1;
     return;
   }
+
+  const connection = await requireBranch(branchArg());
+  prisma = connection.prisma;
+  console.log(`Target: ${connection.source}.`);
 
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) {
@@ -54,4 +61,4 @@ main()
     console.error(error);
     process.exitCode = 1;
   })
-  .finally(() => prisma.$disconnect());
+  .finally(() => prisma?.$disconnect());

@@ -9,11 +9,10 @@ import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { BackButton } from "@/components/ui/BackButton";
 import { AttachmentTiles } from "@/components/feature/AttachmentTiles";
-import { dueDateLabel } from "@/lib/format";
+import { dueDateLabel, relativeDateTimeLabel } from "@/lib/format";
 import { startOfToday } from "@/services/queries/common";
 import { cn } from "@/lib/cn";
 import { isAutoGradable } from "@/services/quiz";
-import { relativeDateTimeLabel } from "@/lib/format";
 import { QuizTakeForm } from "./QuizTakeForm";
 import { QuizCommentComposer } from "./QuizCommentComposer";
 

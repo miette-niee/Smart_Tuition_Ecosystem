@@ -7,7 +7,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { deleteHoliday } from "@/services/actions/admin";
 import { formatDate } from "@/lib/format";
 
-export interface HolidayRow {
+interface HolidayRow {
   id: string;
   date: Date | string;
   label: string;

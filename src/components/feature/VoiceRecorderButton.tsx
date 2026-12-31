@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Mic, Square } from "lucide-react";
-import { cn } from "@/lib/cn";
 
 const MAX_SECONDS = 120;
 
@@ -29,11 +28,9 @@ function canRecordNow(): boolean {
 export function VoiceRecorderButton({
   onRecorded,
   onError,
-  disabled,
 }: {
   onRecorded: (file: File) => void;
   onError: (message: string) => void;
-  disabled?: boolean;
 }) {
   const [recording, setRecording] = useState(false);
   const [seconds, setSeconds] = useState(0);
@@ -115,13 +112,9 @@ export function VoiceRecorderButton({
     <button
       type="button"
       onClick={start}
-      disabled={disabled}
       aria-label="Record a voice message"
       title="Record a voice message"
-      className={cn(
-        "flex h-8 w-8 items-center justify-center rounded-full text-secondary hover:bg-surface hover:text-primary",
-        disabled && "cursor-not-allowed opacity-50",
-      )}
+      className="flex h-8 w-8 items-center justify-center rounded-full text-secondary hover:bg-surface hover:text-primary"
     >
       <Mic className="h-4 w-4" aria-hidden />
     </button>

@@ -3,6 +3,8 @@ import { uploadKey } from "@/lib/uploads";
 import path from "path";
 import { NextResponse } from "next/server";
 import { prisma } from "@/models/db/prisma";
+import { formatAddress } from "@/lib/format";
+import { safeNumber } from "@/lib/numbers";
 import { generatePayslipPdf } from "@/lib/pdf/payslip";
 import { buildPayslipTemplateData, fillPayslipTemplate, PayslipTemplateError } from "@/lib/payslip-template";
 import {
@@ -13,23 +15,6 @@ import {
   readPayslipLines,
 } from "@/services/queries/payroll";
 import { ROLE_LABEL } from "@/components/layout/nav";
-
-function safeNumber(value: unknown): number {
-  const num = Number(value);
-  return Number.isFinite(num) ? num : 0;
-}
-
-function joinAddress(user: {
-  addressLine1: string | null;
-  addressLine2: string | null;
-  city: string | null;
-  state: string | null;
-  postcode: string | null;
-}): string {
-  return [user.addressLine1, user.addressLine2, [user.postcode, user.city].filter(Boolean).join(" "), user.state]
-    .filter(Boolean)
-    .join(", ");
-}
 
 export async function getPayslipDocumentData(payslipId: string, origin: string) {
   const payslip = await prisma.payslip.findUnique({
@@ -70,7 +55,7 @@ export async function getPayslipDocumentData(payslipId: string, origin: string) 
     generatedOn: payslip.generatedAt,
     staffName: payslip.user.name,
     roleLabel: ROLE_LABEL[payslip.role],
-    homeAddress: joinAddress(payslip.user),
+    homeAddress: formatAddress(payslip.user) ?? "",
     subjectsTaught,
     bankName,
     baseSalary: figures.baseSalary,
@@ -120,6 +105,7 @@ export async function renderPayslipDocument(payslipId: string, origin: string): 
           headers: {
             "Content-Type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             "Content-Disposition": `attachment; filename="Payslip-${reference}.docx"`,
+            "Cache-Control": "private, no-store",
           },
         });
       } catch (error) {
@@ -134,6 +120,7 @@ export async function renderPayslipDocument(payslipId: string, origin: string): 
     headers: {
       "Content-Type": "application/pdf",
       "Content-Disposition": `attachment; filename="${reference}.pdf"`,
+      "Cache-Control": "private, no-store",
     },
   });
 }

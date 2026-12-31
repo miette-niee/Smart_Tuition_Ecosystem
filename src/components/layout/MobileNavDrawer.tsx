@@ -1,13 +1,12 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { LogOut, Menu, X } from "lucide-react";
 import { Role } from "@prisma/client";
 import { cn } from "@/lib/cn";
-import { signOutAction } from "@/services/actions/auth";
+import { PrefetchLink } from "@/components/ui/PrefetchLink";
 import { visibleNavItems } from "./nav";
 import { isActive } from "./Sidebar";
 import { iconMotion } from "@/components/ui/iconMotion";
@@ -77,7 +76,7 @@ export function MobileNavDrawer({
                 const Icon = item.icon;
                 return (
                   <li key={item.href}>
-                    <Link
+                    <PrefetchLink
                       href={item.href}
                       onClick={() => setOpen(false)}
                       aria-current={active ? "page" : undefined}
@@ -98,14 +97,14 @@ export function MobileNavDrawer({
                           {unreadMessagesCount}
                         </span>
                       )}
-                    </Link>
+                    </PrefetchLink>
                   </li>
                 );
               })}
             </ul>
 
             <div className="border-t border-border p-2">
-              <form action={signOutAction}>
+              <form action="/api/auth/sign-out" method="post">
                 <button
                   type="submit"
                   className="flex min-h-12 w-full items-center gap-3 rounded-lg px-4 py-3 text-sm text-primary transition-colors hover:bg-surface active:bg-surface"

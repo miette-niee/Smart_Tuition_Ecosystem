@@ -19,6 +19,8 @@ function form(fields: Record<string, string>) {
 
 const FIELDS = { programmeId: "programme-1", lessonId: "lesson-1" };
 
+const LESSON = { id: "lesson-1", title: "Intro", images: null, assessments: [] };
+
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(auth).mockResolvedValue({ user: sessionUser("STUDENT") } as never);
@@ -29,7 +31,7 @@ beforeEach(() => {
 
 describe("markLessonComplete", () => {
   it("records completion for a published lesson in the enrolled programme", async () => {
-    db.programmeLesson.findFirst.mockResolvedValue({ id: "lesson-1" });
+    db.programmeLesson.findFirst.mockResolvedValue(LESSON);
 
     const result = await markLessonComplete(null, form(FIELDS));
 
@@ -59,5 +61,40 @@ describe("markLessonComplete", () => {
 
     expect(result.ok).toBe(false);
     expect(db.programmeProgress.create).not.toHaveBeenCalled();
+  });
+
+  it("refuses a lesson that has a quiz, which has to be taken instead", async () => {
+    db.programmeLesson.findFirst.mockResolvedValue({ ...LESSON, assessments: [{ id: "quiz-1" }] });
+
+    const result = await markLessonComplete(null, form(FIELDS));
+
+    expect(result.ok).toBe(false);
+    expect(db.programmeProgress.create).not.toHaveBeenCalled();
+  });
+
+  describe("sign quizzes", () => {
+    const images = ["a", "b", "c"].map((src) => ({ src, title: src, description: `Means ${src}.` }));
+    const right = images.map(({ src, description }) => ({ src, answer: description }));
+
+    async function complete(picks?: unknown) {
+      db.programmeLesson.findFirst.mockResolvedValue({ ...LESSON, images });
+      return markLessonComplete(null, form(picks ? { ...FIELDS, picks: JSON.stringify(picks) } : FIELDS));
+    }
+
+    it("completes when more than half the submitted answers are right", async () => {
+      expect((await complete([right[0], right[1], { src: "c", answer: null }])).ok).toBe(true);
+      expect(db.programmeProgress.create).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+      ["no answers", undefined],
+      ["too few right answers", [right[0], { src: "b", answer: "Means a." }, { src: "c", answer: null }]],
+      ["only part of the quiz", [right[0]]],
+      ["one sign repeated", [right[0], right[0], right[0]]],
+      ["a sign from elsewhere", [right[0], right[1], { src: "x", answer: "Means x." }]],
+    ])("refuses %s", async (_name, picks) => {
+      expect((await complete(picks)).ok).toBe(false);
+      expect(db.programmeProgress.create).not.toHaveBeenCalled();
+    });
   });
 });

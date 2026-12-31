@@ -7,18 +7,12 @@ import { runReadOnlySql, validateReadOnlySql, type SqlRunResult } from "@/servic
 import { runAiSqlHelp, SqlGenerationError } from "@/services/ai/sqlHelper";
 import { sqlWriteBlocked } from "@/services/notifications/alerts";
 
-export type SqlQueryResult =
+type SqlQueryResult =
   | ({ ok: true; historyEntry: SqlTerminalQuery } & SqlRunResult)
   | { ok: false; error: string; historyEntry?: SqlTerminalQuery };
 
 const AI_HELP_PREFIX = /^@aihelp\b/i;
 
-/**
- * A query starting with "@aihelp" is routed to the text-to-SQL helper
- * instead of run as literal SQL — the generated query still goes through
- * the same read-only pipeline and lands in the same result shape, so the
- * results table and audit trail don't need to know which path produced it.
- */
 export async function runSqlQuery(
   _prev: SqlQueryResult | null,
   formData: FormData,

@@ -568,7 +568,6 @@ export interface MakeupSession {
 }
 
 async function findMakeupCandidates(
-  studentId: string,
   sessionId: string,
   subjectId: string,
   excludeOfferingId: string,
@@ -690,7 +689,6 @@ export async function getReschedulableSession(
   });
 
   const ownTutorSlots = await findMakeupCandidates(
-    studentId,
     sessionId,
     offering.subjectId,
     offering.id,
@@ -705,7 +703,6 @@ export async function getReschedulableSession(
   let crossTutorOffered = false;
   if (!hasNearTermOwnTutorSlot) {
     const crossTutorSlots = await findMakeupCandidates(
-      studentId,
       sessionId,
       offering.subjectId,
       offering.id,
@@ -891,7 +888,7 @@ export async function getClassStreamForStudent(
 
   const postIds = posts.map((post) => post.id);
 
-  const [comments, postReactions, personalPins, postFiles] = await Promise.all([
+  const [comments, personalPins, postFiles] = await Promise.all([
     prisma.comment.findMany({
       where: {
         ownerType: CommentOwner.CLASS_POST,
@@ -909,10 +906,6 @@ export async function getClassStreamForStudent(
         deletedBy: { select: { name: true } },
       },
       orderBy: { createdAt: "asc" },
-    }),
-    prisma.reaction.findMany({
-      where: { ownerType: ReactionOwner.CLASS_POST, ownerId: { in: postIds } },
-      select: { ownerId: true, emoji: true, userId: true },
     }),
     prisma.pin.findMany({
       where: { ownerType: PinOwner.CLASS_POST, ownerId: { in: postIds }, userId: viewerUserId },
@@ -935,12 +928,6 @@ export async function getClassStreamForStudent(
     const list = commentsByPost.get(comment.ownerId) ?? [];
     list.push(comment);
     commentsByPost.set(comment.ownerId, list);
-  }
-  const reactionsByPost = new Map<string, typeof postReactions>();
-  for (const reaction of postReactions) {
-    const list = reactionsByPost.get(reaction.ownerId) ?? [];
-    list.push(reaction);
-    reactionsByPost.set(reaction.ownerId, list);
   }
   const reactionsByComment = new Map<string, typeof commentReactions>();
   for (const reaction of commentReactions) {
@@ -977,7 +964,6 @@ export async function getClassStreamForStudent(
         ...tallyReactions(reactionsByComment.get(comment.id) ?? [], viewerUserId),
       };
     }),
-    ...tallyReactions(reactionsByPost.get(post.id) ?? [], viewerUserId),
   }));
 
   return mapped.sort((a, b) => {
@@ -1036,10 +1022,13 @@ export async function getClassworkForStudent(
     questionCount: Array.isArray(questions) ? questions.length : 0,
   }));
 
-  const submissionFiles = await attachmentsByOwner(
-    AttachmentOwner.HOMEWORK_SUBMISSION,
-    homework.flatMap((item) => item.submissions.map((sub) => sub.id)),
-  );
+  const [submissionFiles, liveQuizzes] = await Promise.all([
+    attachmentsByOwner(
+      AttachmentOwner.HOMEWORK_SUBMISSION,
+      homework.flatMap((item) => item.submissions.map((sub) => sub.id)),
+    ),
+    getLiveQuizzesForStudentClasswork(courseOfferingId, studentId),
+  ]);
   const homeworkWithAttachments = homework.map((item) => ({
     ...item,
     submissions: item.submissions.map((sub) => ({
@@ -1047,8 +1036,6 @@ export async function getClassworkForStudent(
       attachments: submissionFiles.get(sub.id) ?? [],
     })),
   }));
-
-  const liveQuizzes = await getLiveQuizzesForStudentClasswork(courseOfferingId, studentId);
 
   return {
     homework: homeworkWithAttachments.filter((item) => !isClassworkArchived(item.dueDate, item.closesAt)),
@@ -1118,6 +1105,7 @@ export async function getQuizForStudent(quizId: string, studentId: string) {
             prompt: question.prompt,
             options: question.options,
             minLength: question.minLength,
+            required: question.required,
             maxLength: question.maxLength,
           },
   );

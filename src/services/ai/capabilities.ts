@@ -23,9 +23,9 @@ export const AI_CAPABILITY_CODES = [
   "ADMIN_VIEW_PROGRAMME_ANALYTICS",
   "ADMIN_USE_OPERATIONS_AI",
 ] as const;
-export type AiCapabilityCode = (typeof AI_CAPABILITY_CODES)[number];
+type AiCapabilityCode = (typeof AI_CAPABILITY_CODES)[number];
 
-export async function hasAiCapability(role: Role, code: AiCapabilityCode): Promise<boolean> {
+async function hasAiCapability(role: Role, code: AiCapabilityCode): Promise<boolean> {
   const grant = await prisma.aiRoleGrant.findFirst({
     where: { role, capability: { code, isActive: true } },
     select: { id: true },

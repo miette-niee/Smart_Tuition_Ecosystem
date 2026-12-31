@@ -2,13 +2,13 @@ import { MuteScope } from "@prisma/client";
 import { prisma } from "@/models/db/prisma";
 import { AuthorizationError } from "@/middleware/auth/guards";
 
-export interface ActiveMute {
+interface ActiveMute {
   id: string;
   scope: MuteScope;
   expiresAt: Date | null;
 }
 
-export async function activeMuteFor(studentUserId: string, tutorUserId?: string): Promise<ActiveMute | null> {
+async function activeMuteFor(studentUserId: string, tutorUserId?: string): Promise<ActiveMute | null> {
   const now = new Date();
   const notExpired = { OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] };
   const scopeMatch = tutorUserId
@@ -22,7 +22,7 @@ export async function activeMuteFor(studentUserId: string, tutorUserId?: string)
   });
 }
 
-export interface StudentMuteRow {
+interface StudentMuteRow {
   id: string;
   scope: MuteScope;
   tutorId: string | null;

@@ -37,7 +37,7 @@ export default async function AdminAiAssistantPage() {
               <AiWidgetToggle initialEnabled={widgetEnabled} />
             </CardBody>
           </Card>
-          <AdminAiAssistantChat moneyTopicsBlocked={user.role === Role.SYSTEM_ADMIN} />
+          <AdminAiAssistantChat ownerId={user.id} moneyTopicsBlocked={user.role === Role.SYSTEM_ADMIN} />
         </>
       )}
     </>

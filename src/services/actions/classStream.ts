@@ -315,34 +315,6 @@ export async function commentOnClassAnnouncement(
   });
 }
 
-export async function reactToClassAnnouncement(
-  _prev: ActionResult | null,
-  formData: FormData,
-): Promise<ActionResult> {
-  return guarded(async () => {
-    const user = await requireRoleForAction(Role.STUDENT, Role.TUTOR);
-    const announcementId = String(formData.get("announcementId") ?? "");
-    const emoji = String(formData.get("emoji") ?? "");
-    if (!REACTION_EMOJI.includes(emoji as (typeof REACTION_EMOJI)[number])) {
-      return fail("Not a reaction this app offers.");
-    }
-
-    const post = await prisma.classPost.findUnique({
-      where: { id: announcementId },
-      select: { courseOfferingId: true },
-    });
-    if (!post) return fail("That post no longer exists.");
-
-    const denied = await assertCanReachOffering(user, post.courseOfferingId);
-    if (denied) return denied;
-
-    await toggleReaction(ReactionOwner.CLASS_POST, announcementId, user.id, emoji);
-
-    revalidatePath("/", "layout");
-    return ok();
-  });
-}
-
 export async function deleteClassAnnouncementComment(
   _prev: ActionResult | null,
   formData: FormData,

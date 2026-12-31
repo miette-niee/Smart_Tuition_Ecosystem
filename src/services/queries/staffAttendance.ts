@@ -5,6 +5,7 @@ import { toSkipTake, type TableParams } from "@/services/queries/table";
 export async function getTodayStaffAttendance(userId: string) {
   return prisma.staffAttendance.findUnique({
     where: { userId_date: { userId, date: startOfToday() } },
+    select: { clockInAt: true, clockOutAt: true },
   });
 }
 
@@ -24,8 +25,10 @@ export async function listStaffAttendance(
   const role = params.filters.role;
 
   const where = {
-    ...(role ? { user: { role: role as "ADMIN" | "TUTOR" | "DRIVER" } } : {}),
-    ...(params.q ? { user: { name: { contains: params.q, mode: "insensitive" as const } } } : {}),
+    user: {
+      ...(role ? { role: role as "ADMIN" | "TUTOR" | "DRIVER" } : {}),
+      ...(params.q ? { name: { contains: params.q, mode: "insensitive" as const } } : {}),
+    },
   };
 
   const [rows, total] = await Promise.all([

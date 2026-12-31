@@ -1,7 +1,7 @@
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-export interface BranchSecret {
+interface BranchSecret {
   pooledUrl: string;
   directUrl: string;
 }

@@ -6,24 +6,16 @@ import { DRIVING_PROGRAMME_CURRICULUM } from "./content/driving-programme-curric
 import { DRIVING_PROGRAMME_QUIZZES } from "./content/driving-programme-quizzes";
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { branchDirectUrl, databaseLabel, resolveBranch } from "../scripts/lib/branchDatabase";
+import { connectToBranch } from "../scripts/lib/branchDatabase";
 
 let prisma: PrismaClient;
 
 async function connect() {
   const slugIndex = process.argv.indexOf("--branch");
   const slug = slugIndex === -1 ? undefined : process.argv[slugIndex + 1];
-  const branch = await resolveBranch(slug).catch(() => null);
-
-  if (!branch) {
-    prisma = new PrismaClient();
-    console.log("Seeding into DATABASE_URL — no branch found in the control plane.");
-    return;
-  }
-
-  const url = await branchDirectUrl(branch);
-  prisma = new PrismaClient({ datasources: { db: { url } } });
-  console.log(`Seeding into branch "${branch.slug}" (${databaseLabel(url)}).`);
+  const connection = await connectToBranch(slug);
+  prisma = connection.prisma;
+  console.log(`Seeding into ${connection.source}.`);
 }
 
 function missingImages(assessments: AssessmentSeed[]): string[] {

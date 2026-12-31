@@ -15,16 +15,30 @@ export interface PingableRequest {
 export async function getMyPendingRequests(user: SessionUser): Promise<PingableRequest[]> {
   const results: PingableRequest[] = [];
 
-  const leaveRequests = await prisma.leaveRequestDetail.findMany({
-    where: { approvalRequest: { requesterId: user.id, status: RequestStatus.PENDING } },
-    select: {
-      approvalRequestId: true,
-      dateFrom: true,
-      dateTo: true,
-      approvalRequest: { select: { submittedAt: true } },
-    },
-    orderBy: { approvalRequest: { submittedAt: "desc" } },
-  });
+  const [leaveRequests, replacements] = await Promise.all([
+    prisma.leaveRequestDetail.findMany({
+      where: { approvalRequest: { requesterId: user.id, status: RequestStatus.PENDING } },
+      select: {
+        approvalRequestId: true,
+        dateFrom: true,
+        dateTo: true,
+        approvalRequest: { select: { submittedAt: true } },
+      },
+      orderBy: { approvalRequest: { submittedAt: "desc" } },
+    }),
+    prisma.replacementClassDetail.findMany({
+      where: { approvalRequest: { requesterId: user.id, status: RequestStatus.PENDING } },
+      select: {
+        approvalRequestId: true,
+        proposedDate: true,
+        proposedStartTime: true,
+        proposedEndTime: true,
+        approvalRequest: { select: { submittedAt: true } },
+        originalSession: { select: { courseOffering: { select: { subject: { select: { name: true } } } } } },
+      },
+      orderBy: { approvalRequest: { submittedAt: "desc" } },
+    }),
+  ]);
   for (const request of leaveRequests) {
     results.push({
       type: ApprovalKind.LEAVE,
@@ -35,18 +49,6 @@ export async function getMyPendingRequests(user: SessionUser): Promise<PingableR
     });
   }
 
-  const replacements = await prisma.replacementClassDetail.findMany({
-    where: { approvalRequest: { requesterId: user.id, status: RequestStatus.PENDING } },
-    select: {
-      approvalRequestId: true,
-      proposedDate: true,
-      proposedStartTime: true,
-      proposedEndTime: true,
-      approvalRequest: { select: { submittedAt: true } },
-      originalSession: { select: { courseOffering: { select: { subject: { select: { name: true } } } } } },
-    },
-    orderBy: { approvalRequest: { submittedAt: "desc" } },
-  });
   for (const request of replacements) {
     results.push({
       type: ApprovalKind.REPLACEMENT_CLASS,
@@ -167,7 +169,7 @@ export interface ResolvedPing {
   status: "PENDING" | "APPROVED" | "REJECTED";
 }
 
-export async function resolvePing(type: PingableKind, id: string): Promise<ResolvedPing | null> {
+async function resolvePing(type: PingableKind, id: string): Promise<ResolvedPing | null> {
   switch (type) {
     case ApprovalKind.LEAVE: {
       const detail = await prisma.leaveRequestDetail.findUnique({

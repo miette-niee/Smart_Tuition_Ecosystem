@@ -9,7 +9,7 @@ export function currentBranchOverride(): BranchContext | null {
   return branchOverride.getStore() ?? null;
 }
 
-export interface BranchRunResult<T> {
+interface BranchRunResult<T> {
   slug: string;
   branchId: string;
   ok: boolean;

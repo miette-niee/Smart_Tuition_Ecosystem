@@ -65,6 +65,15 @@ describe("GET /api/files/[kind]/[filename]", () => {
     );
   });
 
+  it("tells the browser not to keep a copy of a served file", async () => {
+    vi.mocked(getObject).mockResolvedValue(Buffer.from("template"));
+
+    const response = await request("invoice-templates", "template.docx");
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+  });
+
   it("refuses a template to a non-admin before touching storage", async () => {
     vi.mocked(auth).mockResolvedValue({ user: sessionUser("TUTOR") } as never);
 
@@ -72,5 +81,18 @@ describe("GET /api/files/[kind]/[filename]", () => {
 
     expect(response.status).toBe(403);
     expect(getObject).not.toHaveBeenCalled();
+  });
+
+  it("refuses a message attachment to someone who has left the conversation", async () => {
+    vi.mocked(auth).mockResolvedValue({ user: sessionUser("STUDENT") } as never);
+    db.attachment.findUnique.mockResolvedValue({ ownerType: "MESSAGE", ownerId: "m1", storageKey: "k", contentType: "image/png", deletedAt: null });
+    db.message.findUnique.mockResolvedValue({ conversationId: "c1", deletedAt: null });
+    vi.mocked(getObject).mockResolvedValue(Buffer.from("image"));
+
+    db.conversationParticipant.findUnique.mockResolvedValue({ leftAt: new Date() });
+    expect((await request("messages", "01a07ea6-0000-7000-8000-000000000000.png")).status).toBe(403);
+
+    db.conversationParticipant.findUnique.mockResolvedValue({ leftAt: null });
+    expect((await request("messages", "01a07ea6-0000-7000-8000-000000000000.png")).status).toBe(200);
   });
 });

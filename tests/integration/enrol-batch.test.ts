@@ -20,12 +20,13 @@ function form(offeringId: string, studentIds: string[]) {
 const OFFERING = {
   capacity: 15,
   subject: { name: "Chemistry", gradeLevelId: "form-5" },
-  _count: { enrolments: 12 },
 };
 
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(auth).mockResolvedValue({ user: sessionUser("ADMIN") } as never);
+  vi.mocked(prisma.$queryRaw).mockResolvedValue([{ capacity: 15 }]);
+  db.enrolment.count.mockResolvedValue(14);
 });
 
 describe("adminEnrolStudents", () => {
@@ -94,6 +95,7 @@ describe("adminEnrolStudents", () => {
       { id: "s4" },
     ]);
     db.enrolment.findMany.mockResolvedValue([]);
+    db.enrolment.count.mockResolvedValue(16);
 
     const result = await adminEnrolStudents(
       null,

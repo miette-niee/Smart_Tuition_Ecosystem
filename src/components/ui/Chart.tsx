@@ -59,19 +59,17 @@ export function ProgressBar({
   percent,
   detail,
   tone,
-  className,
 }: {
   label: React.ReactNode;
   percent: number | null;
   detail?: React.ReactNode;
   tone?: Tone;
-  className?: string;
 }) {
   const resolved = tone ?? percentTone(percent);
   const width = percent === null ? 0 : Math.max(0, Math.min(100, percent));
 
   return (
-    <div className={cn("flex flex-col gap-1.5", className)}>
+    <div className="flex flex-col gap-1.5">
       <div className="flex items-baseline justify-between gap-3">
         <span className="min-w-0 truncate text-sm text-primary">{label}</span>
         <span className={cn("shrink-0 text-sm font-medium", TEXT[resolved])}>
@@ -97,7 +95,7 @@ export function ProgressBar({
   );
 }
 
-export interface BarDatum {
+interface BarDatum {
   label: string;
   value: number;
   display?: string;
@@ -109,25 +107,19 @@ export function BarChart({
   data,
   max,
   unit = "",
-  format,
   band = false,
-  dense = false,
-  className,
 }: {
   data: BarDatum[];
   max?: number;
   unit?: string;
-  format?: (value: number) => string;
   band?: boolean;
-  dense?: boolean;
-  className?: string;
 }) {
   const ceiling = max ?? Math.max(...data.map((d) => d.value), 1);
-  const formatValue = format ?? ((value: number) => `${value.toLocaleString("en-GB")}${unit}`);
+  const formatValue = (value: number) => `${value.toLocaleString("en-GB")}${unit}`;
 
   return (
-    <div className={cn("flex flex-col gap-3", className)}>
-      <div className={cn("flex items-end overflow-x-auto pb-1", dense ? "gap-1" : "gap-1.5 sm:gap-2")}>
+    <div className="flex flex-col gap-3">
+      <div className="flex items-end gap-1.5 overflow-x-auto pb-1 sm:gap-2">
         {data.map((datum) => {
           const share = ceiling === 0 ? 0 : (datum.value / ceiling) * 100;
           const tone =
@@ -139,14 +131,10 @@ export function BarChart({
           return (
             <div
               key={datum.label}
-              className={cn("flex flex-1 flex-col items-center", dense ? "min-w-5 gap-1" : "min-w-10 gap-2")}
+              className="flex min-w-10 flex-1 flex-col items-center gap-2"
             >
               <span
-                className={cn(
-                  "font-semibold whitespace-nowrap",
-                  dense ? "text-[10px]" : "text-xs sm:text-sm",
-                  TEXT[tone],
-                )}
+                className={cn("text-xs font-semibold whitespace-nowrap sm:text-sm", TEXT[tone])}
               >
                 {datum.display ?? formatValue(datum.value)}
               </span>
@@ -160,7 +148,7 @@ export function BarChart({
                 />
               </div>
 
-              <span className={cn("w-full truncate text-center text-secondary", dense ? "text-[10px]" : "text-xs")}>
+              <span className="w-full truncate text-center text-xs text-secondary">
                 {datum.label}
               </span>
               {datum.detail && (
@@ -248,7 +236,7 @@ export function RingChart({
   );
 }
 
-export interface SegmentDatum {
+interface SegmentDatum {
   label: string;
   value: number;
   tone: SegmentTone;
@@ -257,24 +245,20 @@ export interface SegmentDatum {
 export function StackedBar({
   data,
   format,
-  className,
 }: {
   data: SegmentDatum[];
   format: (value: number) => string;
-  className?: string;
 }) {
   const total = data.reduce((sum, d) => sum + d.value, 0);
 
   if (total <= 0) {
     return (
-      <p className={cn("text-sm text-secondary", className)}>
-        Nothing to chart yet.
-      </p>
+      <p className="text-sm text-secondary">Nothing to chart yet.</p>
     );
   }
 
   return (
-    <div className={cn("flex flex-col gap-3", className)}>
+    <div className="flex flex-col gap-3">
       <div className="flex h-9 w-full overflow-hidden rounded-md bg-surface">
         {data
           .filter((d) => d.value > 0)
@@ -310,12 +294,12 @@ export function StackedBar({
   );
 }
 
-export interface ChartSeries {
+interface ChartSeries {
   label: string;
   tone: SegmentTone;
 }
 
-export interface GroupedDatum {
+interface GroupedDatum {
   label: string;
   values: number[];
 }
@@ -337,17 +321,15 @@ export function GroupedBarChart({
   data,
   series,
   format,
-  className,
 }: {
   data: GroupedDatum[];
   series: ChartSeries[];
   format: (value: number) => string;
-  className?: string;
 }) {
   const ceiling = Math.max(1, ...data.flatMap((datum) => datum.values));
 
   return (
-    <div className={cn("flex flex-col gap-3", className)}>
+    <div className="flex flex-col gap-3">
       <Legend series={series} />
       <div className="flex items-end gap-2 overflow-x-auto pb-1 sm:gap-3">
         {data.map((datum) => (
@@ -373,7 +355,7 @@ export function GroupedBarChart({
   );
 }
 
-export interface RankedDatum {
+interface RankedDatum {
   label: string;
   value: number;
   detail?: string;
@@ -383,16 +365,14 @@ export interface RankedDatum {
 export function RankedBars({
   data,
   format = (value: number) => value.toLocaleString("en-GB"),
-  className,
 }: {
   data: RankedDatum[];
   format?: (value: number) => string;
-  className?: string;
 }) {
   const ceiling = Math.max(1, ...data.map((datum) => datum.value));
 
   return (
-    <ul className={cn("flex flex-col gap-2.5", className)}>
+    <ul className="flex flex-col gap-2.5">
       {data.map((datum) => (
         <li key={datum.label} className="grid grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-3">
           <span className="min-w-0 truncate text-sm text-primary" title={datum.label}>

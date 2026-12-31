@@ -7,12 +7,12 @@ import type { ActionResult } from "@/services/actions/result";
 type SuccessResult = Extract<ActionResult, { ok: true }>;
 type FailureResult = Extract<ActionResult, { ok: false }>;
 
-export type ServerAction = (
+type ServerAction = (
   previous: ActionResult | null,
   formData: FormData,
 ) => Promise<ActionResult>;
 
-export interface ActionResultHandlers {
+interface ActionResultHandlers {
   onSuccess?: (result: SuccessResult) => void;
   onError?: (result: FailureResult) => void;
   toastSuccess?: boolean;

@@ -6,7 +6,6 @@ import { Check, ChevronDown, Flag, LogOut, Navigation } from "lucide-react";
 import { StrikeBell } from "@/components/ui/StrikeBell";
 import { cn } from "@/lib/cn";
 import { Role } from "@prisma/client";
-import { signOutAction } from "@/services/actions/auth";
 import { switchDemoAccount } from "@/services/actions/demo";
 import { markNotificationsRead } from "@/services/actions/notifications";
 import type { DemoAccount } from "@/lib/demo-accounts";
@@ -185,7 +184,7 @@ export function TopBar({
                 </div>
               )}
 
-              <form action={signOutAction}>
+              <form action="/api/auth/sign-out" method="post">
                 <button
                   type="submit"
                   className="flex min-h-11 w-full items-center gap-2 rounded-md px-3 text-left text-sm text-primary hover:bg-surface"

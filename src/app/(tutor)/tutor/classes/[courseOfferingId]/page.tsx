@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Building2, Clock, GraduationCap, Plus } from "lucide-react";
 import { Role } from "@prisma/client";
-import { requireRole } from "@/middleware/auth/guards";
+import { assertOwnsOffering, requireRole } from "@/middleware/auth/guards";
 import {
   getClassMaterialsForTutor,
   getClassOverviewForTutor,
@@ -16,7 +16,6 @@ import {
   getTutorOfferings,
 } from "@/services/queries/tutor";
 import { getClassStreamForStudent } from "@/services/queries/student";
-import { assertOwnsOffering } from "@/middleware/auth/guards";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { ClassGroupButton } from "./ClassGroupButton";
 import { MetaItem } from "@/components/ui/MetaItem";

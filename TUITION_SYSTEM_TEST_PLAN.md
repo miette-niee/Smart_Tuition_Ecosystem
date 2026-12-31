@@ -24,19 +24,19 @@ This document is an exhaustive, step-by-step test plan covering every workflow i
 
 The system supports two distinct ways an account is created, and they land in different states.
 
-**Path A — Self-registration (public, non-admin roles only):** A visitor opens `/register` (`app/(auth)/register/RegisterForm.tsx`), picks a role from Student / Parent-guardian / Tutor / Driver (Admin is not offered), and submits `registerAction` (`lib/actions/auth.ts`). The workflow is:
+**Path A — Self-registration (public, non-admin roles only):** A visitor opens `/register` (`src/app/(auth)/register/RegisterForm.tsx`), picks a role from Student / Parent-guardian / Tutor / Driver (Admin is not offered), and submits `registerAction` (`src/services/actions/auth.ts`). The workflow is:
 
 `User submits Register form (role=STUDENT, etc.) > registerSchema validated > email uniqueness checked > User row created with status="PENDING" + matching profile row (StudentProfile/TutorProfile/ParentProfile/DriverProfile) > user CANNOT sign in yet > Admin opens Users (/admin/users) > Pending tab / "Awaiting Approval" stat > clicks Approve (setUserStatus → status="ACTIVE") > user can now sign in`
 
-A PENDING (or SUSPENDED) account attempting `signInAction` is rejected with a deliberately vague message — the `authorize()` callback in `lib/auth/auth.ts` returns `null` whenever `user.status !== "ACTIVE"`, before password is even checked, and `signInAction` in `lib/actions/auth.ts` shows: *"That email and password combination did not match an active account. If you registered recently, an admin still needs to approve it."* The same message is shown for a wrong password and for a non-existent email — the app deliberately never reveals which case occurred.
+A PENDING (or SUSPENDED) account attempting `signInAction` is rejected with a deliberately vague message — the `authorize()` callback in `src/middleware/auth/auth.ts` returns `null` whenever `user.status !== "ACTIVE"`, before password is even checked, and `signInAction` in `src/services/actions/auth.ts` shows: *"That email and password combination did not match an active account. If you registered recently, an admin still needs to approve it."* The same message is shown for a wrong password and for a non-existent email — the app deliberately never reveals which case occurred.
 
-**Path B — Admin-direct creation (`/admin/users/new` → `createUser` in `lib/actions/user-admin.ts`):** An admin fills out the Create User form themselves. Because the center is vouching for the person, the account is created with `status: "ACTIVE"` immediately — no approval step. The admin sets an initial password the user is expected to change later (there is no forced password-change flow found in code — see Appendix). For a STUDENT being created this way, the same form supports adding "New Guardian" rows inline — each row either creates a brand-new PARENT account (status ACTIVE, sharing the student's temporary password) or links to an existing PARENT account found by email, via `ParentStudentLink`. Role-specific sub-records are created in the same DB transaction: StudentProfile (+ optional new guardians + links), TutorProfile, ParentProfile (+ optional links to existing students via `linkedStudentIds`), DriverProfile, or AdminProfile — all-or-nothing (single `prisma.$transaction`).
+**Path B — Admin-direct creation (`/admin/users/new` → `createUser` in `src/services/actions/user-admin.ts`):** An admin fills out the Create User form themselves. Because the center is vouching for the person, the account is created with `status: "ACTIVE"` immediately — no approval step. The admin sets an initial password the user is expected to change later (there is no forced password-change flow found in code — see Appendix). For a STUDENT being created this way, the same form supports adding "New Guardian" rows inline — each row either creates a brand-new PARENT account (status ACTIVE, sharing the student's temporary password) or links to an existing PARENT account found by email, via `ParentStudentLink`. Role-specific sub-records are created in the same DB transaction: StudentProfile (+ optional new guardians + links), TutorProfile, ParentProfile (+ optional links to existing students via `linkedStudentIds`), DriverProfile, or AdminProfile — all-or-nothing (single `prisma.$transaction`).
 
-**Account status lifecycle after creation** (`setUserStatus` in `lib/actions/admin.ts`, driven from the Users table `ActionButton`s): `PENDING → ACTIVE` ("Approve"), `ACTIVE → SUSPENDED` ("Suspend"), `SUSPENDED → ACTIVE` ("Reactivate"). Note the UI never exposes a distinct "Reject" — for a PENDING row both the Approve and Suspend buttons are shown (status is anything `!== "ACTIVE"` for Approve, anything `!== "SUSPENDED"` for Suspend), so rejecting a pending applicant is done by clicking **Suspend**, which sets `status="SUSPENDED"` and shows the message "Account suspended." An admin can never change their own status (`setUserStatus` explicitly blocks `parsed.data.userId === admin.id`).
+**Account status lifecycle after creation** (`setUserStatus` in `src/services/actions/admin.ts`, driven from the Users table `ActionButton`s): `PENDING → ACTIVE` ("Approve"), `ACTIVE → SUSPENDED` ("Suspend"), `SUSPENDED → ACTIVE` ("Reactivate"). Note the UI never exposes a distinct "Reject" — for a PENDING row both the Approve and Suspend buttons are shown (status is anything `!== "ACTIVE"` for Approve, anything `!== "SUSPENDED"` for Suspend), so rejecting a pending applicant is done by clicking **Suspend**, which sets `status="SUSPENDED"` and shows the message "Account suspended." An admin can never change their own status (`setUserStatus` explicitly blocks `parsed.data.userId === admin.id`).
 
-Separately, `assignRole` (`lib/actions/admin.ts`) lets an admin change a user's Role outright (e.g. Student → Tutor); it creates the matching profile row if missing (defaulting a new Student to the lowest active grade level) and leaves the old profile row in place so historical data survives. This action is not surfaced in the User Detail page UI that was read, but exists and is reachable from a form posting to it.
+Separately, `assignRole` (`src/services/actions/admin.ts`) lets an admin change a user's Role outright (e.g. Student → Tutor); it creates the matching profile row if missing (defaulting a new Student to the lowest active grade level) and leaves the old profile row in place so historical data survives. This action is not surfaced in the User Detail page UI that was read, but exists and is reachable from a form posting to it.
 
-Session/role guards live in `lib/auth/guards.ts`: `requireUser()` redirects to `/login` if not signed in; `requireRole(...)` redirects to the caller's own home page (`HOME_FOR_ROLE`) if their role isn't allowed — e.g. a STUDENT hitting `/admin/*` is bounced to `/student`, not to a 403 page; `requireRoleForAction(...)` (used inside Server Actions) throws an `AuthorizationError` instead of redirecting, since a redirect can't propagate out of a Server Action the same way.
+Session/role guards live in `src/middleware/auth/guards.ts`: `requireUser()` redirects to `/login` if not signed in; `requireRole(...)` redirects to the caller's own home page (`HOME_FOR_ROLE`) if their role isn't allowed — e.g. a STUDENT hitting `/admin/*` is bounced to `/student`, not to a 403 page; `requireRoleForAction(...)` (used inside Server Actions) throws an `AuthorizationError` instead of redirecting, since a redirect can't propagate out of a Server Action the same way.
 
 ## Test Cases
 
@@ -50,7 +50,7 @@ Session/role guards live in `lib/auth/guards.ts`: `requireUser()` redirects to `
   4. Submit.
 - **Input Data**: Name="Test Student One", Email="test.student1@example.com", Phone="0123456789", Standard=any active grade level, Password="Passw0rd!23", Confirm Password="Passw0rd!23"
 - **Expected Outcome**: Success panel "Account Created" with message "Account created. An admin needs to approve it before you can sign in." A `User` row is created with `status="PENDING"`, role STUDENT, and a linked `StudentProfile` with the chosen `gradeLevelId`.
-- **Notes / Edge Cases**: Password requires min 8 chars (`registerSchema`, `lib/validation/auth.ts`). Phone requires min 7 chars. Name requires min 2 chars. Standard is required only for role=STUDENT (`.refine` in `registerSchema`).
+- **Notes / Edge Cases**: Password requires min 8 chars (`registerSchema`, `src/models/validation/auth.ts`). Phone requires min 7 chars. Name requires min 2 chars. Standard is required only for role=STUDENT (`.refine` in `registerSchema`).
 - **Improvement / Not Yet Built**: None identified.
 
 ### TC-AUTH-002: Self-register as Parent/Guardian, Tutor, Driver — happy path
@@ -94,7 +94,7 @@ Session/role guards live in `lib/auth/guards.ts`: `requireUser()` redirects to `
   | confirmPassword | mismatched from password | "Both passwords must match." (shown on confirmPassword field) |
   | gradeLevelId (role=STUDENT only) | left blank | "Select the student's current form/level." |
 - **Expected Outcome**: Form re-renders with `state.fieldErrors` populated per field; no user is created.
-- **Notes / Edge Cases**: All rules are enforced by `registerSchema` in `lib/validation/auth.ts`.
+- **Notes / Edge Cases**: All rules are enforced by `registerSchema` in `src/models/validation/auth.ts`.
 - **Improvement / Not Yet Built**: None identified.
 
 ### TC-AUTH-006: Admin approves a Pending account
@@ -156,7 +156,7 @@ Session/role guards live in `lib/auth/guards.ts`: `requireUser()` redirects to `
   5. Submit.
 - **Input Data**: Name="Direct Student", Email="direct.student@example.com", Phone="0129999999", Password="Init1al!Pass", gradeLevelId=any valid id
 - **Expected Outcome**: Redirects to `/admin/users`. Message "Direct Student can sign in now." User row created with `status="ACTIVE"` immediately — no approval needed. StudentProfile created with the given gradeLevelId.
-- **Notes / Edge Cases**: Validation in `createUser` (`lib/actions/user-admin.ts`): name ≥2 chars, email must match `/^\S+@\S+\.\S+$/`, phone must match `/^[0-9+\-\s()]{7,20}$/`, password ≥8 chars, icNumber if given must be exactly 12 digits (`/^\d{12}$/`, non-digits stripped first). gradeLevelId is required for role=STUDENT.
+- **Notes / Edge Cases**: Validation in `createUser` (`src/services/actions/user-admin.ts`): name ≥2 chars, email must match `/^\S+@\S+\.\S+$/`, phone must match `/^[0-9+\-\s()]{7,20}$/`, password ≥8 chars, icNumber if given must be exactly 12 digits (`/^\d{12}$/`, non-digits stripped first). gradeLevelId is required for role=STUDENT.
 - **Improvement / Not Yet Built**: No forced password-change-on-first-login flow found in code.
 
 ### TC-AUTH-012: Admin creates a Student with an inline "Add New Guardian" — new guardian account
@@ -223,7 +223,7 @@ Session/role guards live in `lib/auth/guards.ts`: `requireUser()` redirects to `
 - **Steps**: Go to `/login`, enter the pending account's email + correct password, submit.
 - **Input Data**: email/password of a PENDING account
 - **Expected Outcome**: `fail("That email and password combination did not match an active account. If you registered recently, an admin still needs to approve it.")`. Not signed in.
-- **Notes / Edge Cases**: `authorize()` in `lib/auth/auth.ts` returns `null` as soon as `user.status !== "ACTIVE"`, before even comparing the password.
+- **Notes / Edge Cases**: `authorize()` in `src/middleware/auth/auth.ts` returns `null` as soon as `user.status !== "ACTIVE"`, before even comparing the password.
 - **Improvement / Not Yet Built**: None identified.
 
 ### TC-AUTH-018: Login — Suspended account cannot sign in
@@ -248,7 +248,7 @@ Session/role guards live in `lib/auth/guards.ts`: `requireUser()` redirects to `
 - **Steps**: Enter a valid ACTIVE account's email with an incorrect password.
 - **Expected Outcome**: Same vague failure message as TC-AUTH-017/018 — the app deliberately does not distinguish "wrong password" from "unknown email" or "not active".
 - **Notes / Edge Cases**: Confirms the comment in `signInAction`: "Deliberately vague: don't reveal whether the email exists."
-- **Improvement / Not Yet Built**: No rate-limiting or lockout on repeated failed login attempts was found in the auth code reviewed (`lib/actions/auth.ts`, `lib/auth/auth.ts`, `lib/auth/config.ts` were the files inspected for this).
+- **Notes**: Failed logins are limited to 5 attempts per email and per address in 15 minutes (`src/services/actions/auth.ts`).
 
 ### TC-AUTH-021: Login — unknown email
 - **Precondition**: None.
@@ -295,18 +295,18 @@ Session/role guards live in `lib/auth/guards.ts`: `requireUser()` redirects to `
 - **Role**: STUDENT
 - **Steps**: Attempt to invoke an admin-only Server Action directly (e.g. `setUserStatus`, `createUser`, `reviewMCApplication`) while signed in as a non-admin — e.g. via a forged form submit or dev tools.
 - **Expected Outcome**: `requireRoleForAction(Role.ADMIN)` throws `AuthorizationError` ("You do not have permission to do that.") rather than redirecting (a redirect can't propagate cleanly out of a Server Action).
-- **Notes / Edge Cases**: This is the pattern behind "Section 6.2.7 — every Server Action and page checks role and resource ownership; the UI hiding a button is never the protection" (comment in `lib/auth/guards.ts`).
+- **Notes / Edge Cases**: This is the pattern behind "Section 6.2.7 — every Server Action and page checks role and resource ownership; the UI hiding a button is never the protection" (comment in `src/middleware/auth/guards.ts`).
 - **Improvement / Not Yet Built**: None identified.
 
 ### TC-AUTH-027: Password reset / forgot-password flow
 - **Role**: Anonymous
-- **Steps**: Look for a "Forgot password?" link on `/login`, or a `resetPassword`/`forgotPassword` action anywhere in `lib/actions/`.
+- **Steps**: Look for a "Forgot password?" link on `/login`, or a `resetPassword`/`forgotPassword` action anywhere in `src/services/actions/`.
 - **Expected Outcome**: N/A
-- **Notes / Edge Cases**: None found. No forgot-password link exists on `LoginForm.tsx`; no reset-password Server Action exists in `lib/actions/`. A user who forgets their password today has no self-service recovery — only an admin editing/creating a fresh account can help (no explicit "reset this user's password" admin action was found either — an admin can only create a *new* user with a new password, not overwrite an existing one's password from `/admin/users`).
-- **Improvement / Not Yet Built**: No forgot-password / reset-password flow exists anywhere in the codebase reviewed (`lib/actions/auth.ts`, `lib/actions/user-admin.ts`, `lib/actions/admin.ts`, `app/(auth)/*`). No admin-side "reset this user's password" action exists either.
+- **Notes / Edge Cases**: None found. No forgot-password link exists on `LoginForm.tsx`; no reset-password Server Action exists in `src/services/actions/`. A user who forgets their password today has no self-service recovery — only an admin editing/creating a fresh account can help (no explicit "reset this user's password" admin action was found either — an admin can only create a *new* user with a new password, not overwrite an existing one's password from `/admin/users`).
+- **Improvement / Not Yet Built**: No forgot-password / reset-password flow exists anywhere in the codebase reviewed (`src/services/actions/auth.ts`, `src/services/actions/user-admin.ts`, `src/services/actions/admin.ts`, `src/app/(auth)/*`). No admin-side "reset this user's password" action exists either.
 
 ### TC-AUTH-028: Login as a Parent linked to a self-service-added guardian (PENDING) cannot sign in until approved
-- **Precondition**: A Student has used "Add Guardian" (self-service, `addGuardian` in `lib/actions/user-admin.ts`) to add a new guardian by email, creating a PENDING Parent account.
+- **Precondition**: A Student has used "Add Guardian" (self-service, `addGuardian` in `src/services/actions/user-admin.ts`) to add a new guardian by email, creating a PENDING Parent account.
 - **Role**: The new guardian
 - **Steps**: The new guardian tries to sign in with the email they gave the student and (since they don't yet know a password — it was randomly generated) any password, or waits for the admin to approve then use a password reset path.
 - **Expected Outcome**: Sign-in is rejected while status is PENDING, same vague message. Only after an admin sets status to ACTIVE could the account be usable — but see TC-AUTH-027: there is no way for this guardian to ever learn/set a working password, since `addGuardian` generates a random password server-side (`bcrypt.hash(randomBytes(16).toString("hex"), 10)`) that is never surfaced to anyone.
@@ -320,7 +320,7 @@ Session/role guards live in `lib/auth/guards.ts`: `requireUser()` redirects to `
 ## 2.1 Dashboard
 
 ### Workflow overview
-`/admin` (`app/(admin)/admin/page.tsx`) is the landing page after an admin signs in — a read-only summary view. No test cases beyond confirming it loads and enforces `requireRole(Role.ADMIN)` were derived from dedicated action files, since the dashboard itself has no Server Actions of its own found in `lib/actions/`.
+`/admin` (`src/app/(admin)/admin/page.tsx`) is the landing page after an admin signs in — a read-only summary view. No test cases beyond confirming it loads and enforces `requireRole(Role.ADMIN)` were derived from dedicated action files, since the dashboard itself has no Server Actions of its own found in `src/services/actions/`.
 
 ### Test Cases
 
@@ -525,7 +525,7 @@ Leave entitlement is set separately: `Admin setLeaveEntitlement / setLeaveEntitl
 
 #### TC-MC-005: Submit MC with an attachment — invalid file rejected
 - **Role**: Any allowed role
-- **Steps**: Attach a file that fails `checkMCUpload` (e.g. wrong type or too large — exact limits live in `lib/uploads.ts`, not reviewed in this pass).
+- **Steps**: Attach a file that fails `checkMCUpload` (e.g. wrong type or too large — exact limits live in `src/lib/uploads.ts`, not reviewed in this pass).
 - **Expected Outcome**: `fail("Check the fields below.", { attachment: <upload error message> })`.
 - **Notes / Edge Cases**: Uploading is optional — omitting a file entirely is valid.
 - **Improvement / Not Yet Built**: None identified.
@@ -565,8 +565,8 @@ Leave entitlement is set separately: `Admin setLeaveEntitlement / setLeaveEntitl
 - **Precondition**: Staff applicant has (or lacks) a `LeaveBalance` row for the relevant leave type/year.
 - **Role**: ADMIN
 - **Steps**: Approve an MC tied to a `leaveTypeId`.
-- **Expected Outcome**: If `hasEnoughLeave` check passes (balance sufficient, or leave type allows it with no balance row per business rule in `lib/leave/rules.ts`), `LeaveBalance.used` is incremented by the working days consumed (half-days included per `dayPart`). If insufficient, `fail(check.reason!)` and nothing is written.
-- **Notes / Edge Cases**: The exact entitlement math lives in `lib/leave/rules.ts` (`hasEnoughLeave`, `workingDaysBetween`) — not reviewed line-by-line in this pass; test against real leave type configs.
+- **Expected Outcome**: If `hasEnoughLeave` check passes (balance sufficient, or leave type allows it with no balance row per business rule in `src/services/leave/rules.ts`), `LeaveBalance.used` is incremented by the working days consumed (half-days included per `dayPart`). If insufficient, `fail(check.reason!)` and nothing is written.
+- **Notes / Edge Cases**: The exact entitlement math lives in `src/services/leave/rules.ts` (`hasEnoughLeave`, `workingDaysBetween`) — not reviewed line-by-line in this pass; test against real leave type configs.
 - **Improvement / Not Yet Built**: None identified.
 
 #### TC-MC-011: Admin reopens a decided MC application
@@ -641,7 +641,7 @@ Leave entitlement is set separately: `Admin setLeaveEntitlement / setLeaveEntitl
 ## 2.5 Classes
 
 ### Workflow overview
-Classes (`CourseOffering`) are actually created/edited from the Tutor's own timetable screen or by an Admin acting on a tutor's behalf (`saveCourseOffering` in `lib/actions/timetable.ts`, role TUTOR or ADMIN) — `/admin/classes` itself is a read-only oversight dashboard (stat cards + charts + a card grid linking into each class's roster), matching the code comment "Tutors create classes from their own timetable." Admin-side class-related actions covered here are the ones actually initiated from admin screens: viewing a roster, archiving/deleting from admin context if reachable, and the class-level Generate Sessions batch job.
+Classes (`CourseOffering`) are actually created/edited from the Tutor's own timetable screen or by an Admin acting on a tutor's behalf (`saveCourseOffering` in `src/services/actions/timetable.ts`, role TUTOR or ADMIN) — `/admin/classes` itself is a read-only oversight dashboard (stat cards + charts + a card grid linking into each class's roster), matching the code comment "Tutors create classes from their own timetable." Admin-side class-related actions covered here are the ones actually initiated from admin screens: viewing a roster, archiving/deleting from admin context if reachable, and the class-level Generate Sessions batch job.
 
 `Tutor/Admin fills subject, day, start/end time, capacity, room, fee > saveCourseOffering validates: center hours 08:00–22:00, not Sunday, end>start, no tutor double-booking (same day/time overlap), no room double-booking (same day/time), and (for a Tutor) they must be pre-approved to teach that subject > CourseOffering created/updated > generateSessionsForWeek later materializes dated ClassSession rows for N weeks ahead, idempotently`.
 
@@ -660,7 +660,7 @@ Classes (`CourseOffering`) are actually created/edited from the Tutor's own time
 - **Steps**: Fill subjectId, dayOfWeek (1–6, not Sunday=0), startTime ≥ "08:00", endTime ≤ "22:00" and > startTime, capacity (1–100), room (optional), feePerTerm (≥0); if ADMIN, also select tutorId. Submit `saveCourseOffering`.
 - **Input Data**: subjectId=<id>, dayOfWeek=2 (Tuesday), startTime="14:00", endTime="15:30", capacity=20, room="Room A", feePerTerm=350
 - **Expected Outcome**: `CourseOffering` created. Message: "Class created."
-- **Notes / Edge Cases**: `courseOfferingSchema` (`lib/validation/schemas.ts`) enforces all the numeric/time bounds listed above, plus `dayOfWeek !== 0` ("The center is closed on Sundays.").
+- **Notes / Edge Cases**: `courseOfferingSchema` (`src/models/validation/schemas.ts`) enforces all the numeric/time bounds listed above, plus `dayOfWeek !== 0` ("The center is closed on Sundays.").
 - **Improvement / Not Yet Built**: None identified.
 
 #### TC-CLASSES-003: Create class — Sunday rejected
@@ -1117,7 +1117,7 @@ Distinct from "Replacements" above — this is a one-time makeup for a SINGLE st
 ## 2.11 Staff Attendance
 
 ### Workflow overview
-Purely self-service clock-in/out — `/admin/staff-attendance` (admin) is a read-only timesheet view (`listStaffAttendance`). Admin, Tutor and Driver users each `staffClockIn` / `staffClockOut` for themselves from their own dashboard, geofenced via `checkOnSite(coords)`. No admin-side action to manually add/edit/override a staff attendance record was found in `lib/actions/staffAttendance.ts`.
+Purely self-service clock-in/out — `/admin/staff-attendance` (admin) is a read-only timesheet view (`listStaffAttendance`). Admin, Tutor and Driver users each `staffClockIn` / `staffClockOut` for themselves from their own dashboard, geofenced via `checkOnSite(coords)`. No admin-side action to manually add/edit/override a staff attendance record was found in `src/services/actions/staffAttendance.ts`.
 
 ### Test Cases
 
@@ -1130,7 +1130,7 @@ Purely self-service clock-in/out — `/admin/staff-attendance` (admin) is a read
 
 #### TC-STAFFATT-002: Clock in — outside geofence
 - **Precondition**: Coordinates fail `checkOnSite`.
-- **Expected Outcome**: `fail(<on-site error message from checkOnSite>)` — exact wording lives in `lib/settings.ts`, not reviewed in this pass; verify the message during testing.
+- **Expected Outcome**: `fail(<on-site error message from checkOnSite>)` — exact wording lives in `src/lib/settings.ts`, not reviewed in this pass; verify the message during testing.
 - **Improvement / Not Yet Built**: None identified.
 
 #### TC-STAFFATT-003: Clock in — already clocked in today
@@ -1160,7 +1160,7 @@ Purely self-service clock-in/out — `/admin/staff-attendance` (admin) is a read
 - **Steps**: Load `/admin/staff-attendance`, filter by role if a filter is present.
 - **Expected Outcome**: Paginated table of clock-in/out records across admin, tutor and driver accounts.
 - **Notes / Edge Cases**: This page is view-only — no admin action to manually add/correct a clock event was found in the reviewed code.
-- **Improvement / Not Yet Built**: An admin cannot manually correct or backfill a staff attendance record (e.g. a driver who forgot to clock out) from anything found in `lib/actions/staffAttendance.ts` — worth confirming with the team whether this is intentionally out of scope for v1.
+- **Improvement / Not Yet Built**: An admin cannot manually correct or backfill a staff attendance record (e.g. a driver who forgot to clock out) from anything found in `src/services/actions/staffAttendance.ts` — worth confirming with the team whether this is intentionally out of scope for v1.
 
 ## 2.12 Reports
 
@@ -1194,7 +1194,7 @@ Purely self-service clock-in/out — `/admin/staff-attendance` (admin) is a read
 ## 2.13 Page Content
 
 ### Workflow overview
-Two independent jobs share this page via tabs: **Notices** (center-wide announcements, `lib/actions/announcements.ts`) — `Admin posts a notice (title, body, tone INFO/WARNING/URGENT, target audience roles, optional pin, optional expiry date) > appears immediately on the notice board / bell of every targeted role's dashboard > admin can Take Down (soft-delete via deletedAt) a notice at any time`; and **Page Wording** (`lib/actions/content.ts`) — `Admin edits the title/subtitle text (and optional extra "content blocks") for predefined editable slots in the app (registry-driven, SLOT_BY_KEY) > changes are live immediately, no publish step > clearing a field reverts to the built-in default wording, never leaves it blank`.
+Two independent jobs share this page via tabs: **Notices** (center-wide announcements, `src/services/actions/announcements.ts`) — `Admin posts a notice (title, body, tone INFO/WARNING/URGENT, target audience roles, optional pin, optional expiry date) > appears immediately on the notice board / bell of every targeted role's dashboard > admin can Take Down (soft-delete via deletedAt) a notice at any time`; and **Page Wording** (`src/services/actions/content.ts`) — `Admin edits the title/subtitle text (and optional extra "content blocks") for predefined editable slots in the app (registry-driven, SLOT_BY_KEY) > changes are live immediately, no publish step > clearing a field reverts to the built-in default wording, never leaves it blank`.
 
 ### Test Cases
 
@@ -1314,7 +1314,7 @@ One page, several independent Cards: **Center Settings** (`updateCenterSettings`
 - **Role**: ADMIN
 - **Steps**: Click the rollover trigger on the Academic Year card.
 - **Expected Outcome**: `runYearEndRollover()` runs: enrolments ended, students bumped up a Standard, some graduated, pending MC applications rejected — exact counts reported in the message, e.g. "2026 rolled over: 40 enrolments ended, 38 students moved up a Standard, 2 graduated, 3 pending MC applications rejected."
-- **Notes / Edge Cases**: Running it again for an already-rolled-over year: `fail("{year} was already rolled over.")` — safe no-op, confirms idempotency. Detailed rollover business rules live in `lib/rollover.ts`, not reviewed line-by-line in this pass — recommend a dedicated deep-dive test pass on that file given its scope (bumping every student, ending every enrolment, rejecting every pending MC) is broad and high-impact.
+- **Notes / Edge Cases**: Running it again for an already-rolled-over year: `fail("{year} was already rolled over.")` — safe no-op, confirms idempotency. Detailed rollover business rules live in `src/services/rollover.ts`, not reviewed line-by-line in this pass — recommend a dedicated deep-dive test pass on that file given its scope (bumping every student, ending every enrolment, rejecting every pending MC) is broad and high-impact.
 - **Improvement / Not Yet Built**: None identified beyond the note above.
 
 #### TC-SETTINGS-012: Add / edit a Lookup/Dropdown Option
@@ -1335,17 +1335,17 @@ One page, several independent Cards: **Center Settings** (`updateCenterSettings`
 
 # Appendix: Known Gaps & Future Work (Admin + Auth)
 
-A targeted search for `TODO`, `FIXME`, "not yet", "not implemented", and "future" across the auth and admin-scoped code (`app/(admin)/`, `app/(auth)/`, `lib/actions/auth.ts`, `lib/actions/user-admin.ts`, `lib/actions/admin.ts`, `lib/auth/`, `lib/validation/auth.ts`) found **no explicit TODO/FIXME comments** in this scope. The three hits it did surface ("Not yet due", "not yet in {className}", "not yet acted on anywhere") are ordinary UI copy, not developer markers of unfinished work.
+A targeted search for `TODO`, `FIXME`, "not yet", "not implemented", and "future" across the auth and admin-scoped code (`src/app/(admin)/`, `src/app/(auth)/`, `src/services/actions/auth.ts`, `src/services/actions/user-admin.ts`, `src/services/actions/admin.ts`, `src/middleware/auth/`, `src/models/validation/auth.ts`) found **no explicit TODO/FIXME comments** in this scope. The three hits it did surface ("Not yet due", "not yet in {className}", "not yet acted on anywhere") are ordinary UI copy, not developer markers of unfinished work.
 
 The following gaps were identified by reading the actual behavior of the code (not by comment-searching), and are worth confirming with the product owner rather than assuming they're bugs:
 
-1. **No forgot-password / reset-password flow exists anywhere** — `/login` has no "Forgot password?" link, and no `lib/actions/*.ts` file contains a password-reset action. An admin also has no "reset this user's password" action from `/admin/users` — the only way to give someone a new password is `createUser`, which only works for accounts that don't exist yet.
+1. **No forgot-password / reset-password flow exists anywhere** — `/login` has no "Forgot password?" link, and no `src/services/actions/*.ts` file contains a password-reset action. An admin also has no "reset this user's password" action from `/admin/users` — the only way to give someone a new password is `createUser`, which only works for accounts that don't exist yet.
 2. **Guardians added via a student's self-service "Add Guardian" (`addGuardian`) get a random, never-disclosed password.** Combined with gap #1, a brand-new guardian account created this way has no path to ever sign in, even after an admin approves it — unless there's an out-of-band process (e.g. the admin manually setting a password some other way) not found in the code reviewed.
-3. **No rate-limiting or lockout on repeated failed login attempts** was found in `lib/actions/auth.ts`, `lib/auth/auth.ts`, or `lib/auth/config.ts`.
-4. **Staff Attendance has no admin-side manual correction/backfill action** — `lib/actions/staffAttendance.ts` only contains self-service `staffClockIn`/`staffClockOut`; an admin cannot fix a missed clock-out from `/admin/staff-attendance`.
+3. **Repeated failed logins are limited** — 5 attempts per email and per address in 15 minutes (`src/services/actions/auth.ts`).
+4. **Staff Attendance has no admin-side manual correction/backfill action** — `src/services/actions/staffAttendance.ts` only contains self-service `staffClockIn`/`staffClockOut`; an admin cannot fix a missed clock-out from `/admin/staff-attendance`.
 5. **The MC stale-request auto-reject and the invoice overdue sweep are both page-load-triggered, not on a real scheduler** — explicitly noted in code comments ("there is no scheduler in v1") for both `autoRejectStaleRequests` (runs when `/admin/mc` loads) and `refreshOverdueInvoices` (runs only when an admin clicks "Refresh Overdue" on `/admin/fees`). An application or invoice that nobody happens to view stays in its stale state indefinitely.
 6. **No live payment gateway** — explicitly a stated v1 design decision (comment: "Section 8: no live payment gateway in v1"), not a bug. Payment reminders are a manual-contact log, not an actual email/SMS send.
-7. **`assignRole` (admin changing a user's Role) exists as a Server Action in `lib/actions/admin.ts` but no admin-page UI invoking it was found** in the files reviewed (`UsersTable.tsx`, `/admin/users/[userId]/page.tsx`). It may be wired up elsewhere not covered by this pass — worth a dedicated check before assuming it's unreachable from the UI.
+7. **`assignRole` (admin changing a user's Role) exists as a Server Action in `src/services/actions/admin.ts` but no admin-page UI invoking it was found** in the files reviewed (`UsersTable.tsx`, `/admin/users/[userId]/page.tsx`). It may be wired up elsewhere not covered by this pass — worth a dedicated check before assuming it's unreachable from the UI.
 
 
 ---
@@ -1393,9 +1393,8 @@ a "Recurring Classes" list of `CourseOffering`s. Creating a class happens via **
 button per `NAV_ACTIVE_ALIASES`). Saving runs through `saveCourseOffering`, which enforces:
 subject approval, a per-tutor day/time clash check (`findConflict`), and a per-room day/time
 clash check across every tutor's active offerings. Archiving takes a class off the live
-timetable without deleting history; the classic `/tutor/timetable/archive` route now simply
-redirects to `/tutor/classes?status=archived` — archived classes live under the Classes page's
-Status filter, not a separate page.
+timetable without deleting history; archived classes live under the Classes page's Status
+filter (`/tutor/classes?status=archived`), not a separate page.
 
 ### Test Cases
 
@@ -1464,7 +1463,7 @@ Status filter, not a separate page.
 - **Role**: TUTOR/ADMIN
 - **Steps**: 1) `archiveCourseOffering` → confirm it disappears from the live/active Classes and Timetable views and shows under Classes → Status: Archived. 2) `unarchiveCourseOffering` → confirm it returns to Active.
 - **Expected Outcome**: Archive sets `archivedAt: new Date()` → `ok("Class archived.")`. Unarchive sets `archivedAt: null` → `ok("Class restored.")`. History (past sessions, homework, quizzes, grades) stays intact either way — this is explicitly not a delete.
-- **Notes / Edge Cases**: The legacy `/tutor/timetable/archive` route no longer renders its own page — it redirects straight to `/tutor/classes?status=archived`.
+- **Notes / Edge Cases**: Archived classes are listed at `/tutor/classes?status=archived`.
 - **Improvement / Not Yet Built**: None identified.
 
 #### TC-TUTOR-TT-008: Generate sessions for the coming weeks
@@ -2331,15 +2330,15 @@ persists per-user.
 
 # Appendix: Known Gaps & Future Work (Tutor Module)
 
-- **Parking Slot** (`app/(tutor)/tutor/application/page.tsx`): listed in the `APPLICATION_TYPES`
+- **Parking Slot** (`src/app/(tutor)/tutor/application/page.tsx`): listed in the `APPLICATION_TYPES`
   array with `href: null` and a "Coming soon" badge. This is a genuine, intentional UI stub
   with **no backing action or route at all** — not a bug, but not built.
-- **Tutor-initiated messaging**: `sendMessage` in `lib/actions/messages.ts` explicitly returns
+- **Tutor-initiated messaging**: `sendMessage` in `src/services/actions/messages.ts` explicitly returns
   `fail("Only a parent can start a new thread in v1.")` when a tutor (or anyone but a parent)
   tries to start a new thread. The code comment frames this as a deliberate v1 scope cut, not
   an oversight — worth confirming with product whether tutor-initiated messaging (to a parent,
   or a direct tutor→student channel, which does not exist anywhere in this module) is planned.
-- **`allowSelfCheckIn` has no tutor-facing control**: `lib/actions/timetable.ts`'s
+- **`allowSelfCheckIn` has no tutor-facing control**: `src/services/actions/timetable.ts`'s
   `saveCourseOffering` comment states plainly that "No UI sets this anymore (Section: tutor
   screens carry no money or self-check-in controls) — preserved as-is on an edit, off by
   default on a brand new class." The geofenced self-check-in and attendance-code backend logic
@@ -2350,14 +2349,11 @@ persists per-user.
 - No other explicit `TODO`/`FIXME`/"not yet implemented" markers were found in the tutor-scoped
   action files (`timetable.ts`, `attendance.ts`, `coursework.ts`, `classParticipants.ts`,
   `classStream.ts`, `sessionReplacement.ts`, `replacement.ts`, `messages.ts`, `teaching.ts`,
-  `mc.ts`) or in `lib/queries/tutor.ts`. One incidental "not yet" appears in a doc comment for
+  `mc.ts`) or in `src/services/queries/tutor.ts`. One incidental "not yet" appears in a doc comment for
   `getUngradedHomeworkSubmissions` ("Homework handed in but not yet scored") — descriptive
   prose, not a gap marker.
 - All six Class Streams tabs (Stream, Classwork, Materials, Participants, Attendance, Settings)
   have real backing queries and actions — no stub tabs found.
-- The `/tutor/timetable/archive` route is not a stub either; it is a deliberate redirect to the
-  merged Classes page (`app/(tutor)/tutor/timetable/archive/page.tsx`), consistent with the
-  Classes-page Status filter described in Section 3.2.
 
 
 ---
@@ -2373,7 +2369,7 @@ The student is the primary end-user of the tuition center's day-to-day operation
 ## 4.1 Timetable
 
 ### Workflow overview
-`app/(student)/student/timetable/page.tsx` shows a week-by-week (via `WeekNav` + `?week=` offset) list of the student's `ClassSession`s, grouped by day, sourced from `getWeekSessions`. Each session shows an attendance-derived badge (Cancelled / Attended / Unattended / Leave / none), a "Replacement" badge if `replacementForSessionId` is set, subject, tutor, time, and room. A **Request Reschedule** button (`RequestRescheduleButton.tsx`) appears on a session card only when all of the following hold (exact condition from `page.tsx` line ~134):
+`src/app/(student)/student/timetable/page.tsx` shows a week-by-week (via `WeekNav` + `?week=` offset) list of the student's `ClassSession`s, grouped by day, sourced from `getWeekSessions`. Each session shows an attendance-derived badge (Cancelled / Attended / Unattended / Leave / none), a "Replacement" badge if `replacementForSessionId` is set, subject, tutor, time, and room. A **Request Reschedule** button (`RequestRescheduleButton.tsx`) appears on a session card only when all of the following hold (exact condition from `page.tsx` line ~134):
 - `session.status === "SCHEDULED"`, and
 - `session.date > today` **OR** (`session.date === today` **AND** `nowMinutes < session.startTime`) — i.e. the session is strictly in the future (a today session that has already started does not get the button here).
 
@@ -2437,7 +2433,7 @@ This is a one-time makeup for a single missed or about-to-be-missed class — di
 1. **Timetable** — the "Request Reschedule" button on a future SCHEDULED session (4.1).
 2. **Application > Reschedule Class** (`/student/application/reschedule`) — lists the student's **Missed Class**es (`getMissedSessionsForStudent`: SCHEDULED-status sessions whose date/time has passed, with no PRESENT/LATE/EXCUSED attendance mark and no existing PENDING/APPROVED replacement request already covering them) plus a searchable/filterable list of **Upcoming Classes** (`getUpcomingSessionsForStudent`). Each row links to the same reschedule page for that `sessionId`.
 
-The page calls `getReschedulableSession(studentId, sessionId)` (`lib/queries/student.ts`), which:
+The page calls `getReschedulableSession(studentId, sessionId)` (`src/services/queries/student.ts`), which:
 - Confirms the session belongs to the student (active enrolment in its `courseOffering`), is `status: "SCHEDULED"` — **no future-date requirement here**, only status. Returns `null` otherwise (page shows "That class can't be rescheduled").
 - Computes `windowEnd = original session date + 29 days` and `nearTermEnd = original session date + 14 days` — **both anchored to the original missed/target session's own date, never to "today."**
 - Builds the student's own busy schedule: every other SCHEDULED session (any subject) of an ACTIVE enrolment, strictly after today and before `windowEnd`.
@@ -2445,7 +2441,7 @@ The page calls `getReschedulableSession(studentId, sessionId)` (`lib/queries/stu
 - If **none** of the own-tutor candidates falls within the 14-day near-term window (`hasNearTermOwnTutorSlot`), it broadens the search to every tutor's sections of the same `Subject` row (still excluding the original offering, still clash- and seat-filtered, still within the 29-day window) and merges them in (own-tutor slots always included, deduped by `sessionId`). `crossTutorOffered` becomes true only if the merged list actually contains a non-own-tutor slot.
 - Slots are sorted by date then start time and returned with `ownTutor: boolean` and `tutorName` per slot.
 
-`RescheduleForm.tsx` renders a day-tab filter over the candidate slots, a picker grid (each slot shows day/date, time, tutor name only when not the own tutor, room, seats left), and a reason textarea, then submits via `requestSessionReplacement` (`lib/actions/sessionReplacement.ts`), which:
+`RescheduleForm.tsx` renders a day-tab filter over the candidate slots, a picker grid (each slot shows day/date, time, tutor name only when not the own tutor, room, seats left), and a reason textarea, then submits via `requestSessionReplacement` (`src/services/actions/sessionReplacement.ts`), which:
 - Re-derives the exact same `getReschedulableSession` result server-side (so a tampered/stale `substituteSessionId` can't slip through anything the UI wouldn't have offered).
 - Rejects if `substituteSessionId === originalSessionId`, or if the chosen id isn't in the freshly recomputed candidate list.
 - Rejects a **duplicate**: a PENDING `SessionReplacementRequest` already exists for the same `studentId` + `originalSessionId`.
@@ -2453,7 +2449,7 @@ The page calls `getReschedulableSession(studentId, sessionId)` (`lib/queries/stu
 
 An admin then reviews via `reviewSessionReplacement` (Admin > Reschedule Requests), setting `APPROVED` or `REJECTED`. Only a PENDING request can be reviewed once.
 
-**Attendance credit** only happens when the student is actually marked present/late at the substitute session — `creditMakeupOriginalSession()` in `lib/actions/attendance.ts` runs from both `markAttendance` (tutor-marked) and `markAttendanceByCode` (self-marked by code) whenever the marked session has an APPROVED `SessionReplacementRequest` naming it as `substituteSessionId` for that student: it upserts the *original* session's `Attendance` row to `PRESENT` with note "Attended via an approved replacement session." Approval alone does not touch either session's attendance.
+**Attendance credit** only happens when the student is actually marked present/late at the substitute session — `creditMakeupOriginalSession()` in `src/services/actions/attendance.ts` runs from both `markAttendance` (tutor-marked) and `markAttendanceByCode` (self-marked by code) whenever the marked session has an APPROVED `SessionReplacementRequest` naming it as `substituteSessionId` for that student: it upserts the *original* session's `Attendance` row to `PRESENT` with note "Attended via an approved replacement session." Approval alone does not touch either session's attendance.
 
 Also: `markAttendanceByCode`'s session lookup explicitly allows a student to enter the code for a class they are **not enrolled in** at all, via `sessionReplacementsAsSubstitute: { some: { studentId, status: "APPROVED" } }` — this is how a student attending a substitute class (of a different `courseOffering` they never joined) can self-check-in there.
 
@@ -2546,7 +2542,7 @@ Also: `markAttendanceByCode`'s session lookup explicitly allows a student to ent
 ## 4.3 Classes
 
 ### Workflow overview
-`/student/classes` (`app/(student)/student/classes/page.tsx`) lists every class the student is actively enrolled in via `getClassesForStudent(studentId, status)`, where `status` is `"active"` (default, `courseOffering.archivedAt: null`) or `"archived"` (`archivedAt: { not: null } AND archivedVisibleToStudents: true` — i.e. only classes the tutor chose to keep visible after archiving). The **Active/Archived toggle** is `ClassesStatusFilter`, a `<Select>` that pushes `?status=archived`; the old standalone Archived Class page at `/student/classes/archive` now just `redirect()`s to `/student/classes?status=archived`. Pending class **invitations** (`Enrolment.status === "INVITED"`) show only on the active view, with Accept/Decline buttons (`acceptClassInvite` / `declineClassInvite`). The page header carries a **Mark Attendance** button (`MarkAttendanceByCodeButton`) usable from here for any class by 6-digit code. Each class card shows subject/grade/tutor/day-time/room and classmate count, and links to `/student/classes/[courseOfferingId]`.
+`/student/classes` (`src/app/(student)/student/classes/page.tsx`) lists every class the student is actively enrolled in via `getClassesForStudent(studentId, status)`, where `status` is `"active"` (default, `courseOffering.archivedAt: null`) or `"archived"` (`archivedAt: { not: null } AND archivedVisibleToStudents: true` — i.e. only classes the tutor chose to keep visible after archiving). The **Active/Archived toggle** is `ClassesStatusFilter`, a `<Select>` that pushes `?status=archived`. Pending class **invitations** (`Enrolment.status === "INVITED"`) show only on the active view, with Accept/Decline buttons (`acceptClassInvite` / `declineClassInvite`). The page header carries a **Mark Attendance** button (`MarkAttendanceByCodeButton`) usable from here for any class by 6-digit code. Each class card shows subject/grade/tutor/day-time/room and classmate count, and links to `/student/classes/[courseOfferingId]`.
 
 The class page (`[courseOfferingId]/page.tsx`) has up to 6 tabs, gated per-offering: **Stream**, **Classwork**, **Materials**, **Classmates** (hidden unless `showClassmatesToStudents`), **Attendance**, **Exam Submission** (hidden unless `examSubmissionEnabled`). Requesting a hidden tab via `?tab=` silently falls back to `stream` (`effectiveTab`).
 
@@ -2564,12 +2560,6 @@ The class page (`[courseOfferingId]/page.tsx`) has up to 6 tabs, gated per-offer
 - **Steps**: Change Status select to "Archived".
 - **Expected Outcome**: URL becomes `?status=archived`; only classes with `archivedAt != null` AND `archivedVisibleToStudents: true` are shown, each with an "Archived" badge; a class the tutor archived but did NOT mark visible to students does not appear here at all (silently dropped, not shown as "hidden").
 - **Notes / Edge Cases**: Invitations section is not fetched/shown on the archived view.
-
-#### TC-STUDENT-CLASSES-003: Old Archived Class URL redirects
-- **Precondition**: N/A.
-- **Role**: STUDENT
-- **Steps**: Navigate directly to `/student/classes/archive`.
-- **Expected Outcome**: Redirects to `/student/classes?status=archived`.
 
 #### TC-STUDENT-CLASSES-004: Accept a class invitation
 - **Precondition**: An `Enrolment` row with `status: "INVITED"` for this student.
@@ -2679,7 +2669,7 @@ The class page (`[courseOfferingId]/page.tsx`) has up to 6 tabs, gated per-offer
 ## 4.4 Fees
 
 ### Workflow overview
-`/student/fees` (`app/(student)/student/fees/page.tsx`) shows two tabs: **Current Invoice** (the first non-`PAID` invoice from `getInvoicesForStudent`, with its line-item breakdown, discount, tax, and any accrued late fee computed by `computeLateFee(dueDate, status, lateFeePerDay)`) and **Payment History** (`PaymentHistoryTable`, every other invoice). There is no online payment gateway — the page explicitly states this and directs the student to pay at the counter or by bank transfer, with an admin marking the invoice paid.
+`/student/fees` (`src/app/(student)/student/fees/page.tsx`) shows two tabs: **Current Invoice** (the first non-`PAID` invoice from `getInvoicesForStudent`, with its line-item breakdown, discount, tax, and any accrued late fee computed by `computeLateFee(dueDate, status, lateFeePerDay)`) and **Payment History** (`PaymentHistoryTable`, every other invoice). There is no online payment gateway — the page explicitly states this and directs the student to pay at the counter or by bank transfer, with an admin marking the invoice paid.
 
 ### Test Cases
 
@@ -2971,17 +2961,17 @@ The class page (`[courseOfferingId]/page.tsx`) has up to 6 tabs, gated per-offer
 
 A targeted search of the student-scoped route tree and its actions/queries for `TODO`, `FIXME`, "not yet", and "future" turned up very few explicit markers — the codebase is largely complete for the student-facing feature set covered above. What was found, and other gaps observed while reading the code:
 
-1. **No online payment gateway** (`app/(student)/student/fees/page.tsx`, explicit code comment): "Section 8: no live payment gateway in v1. Rather than a 'Pay Now' button that cannot take a payment, this states how to pay and who confirms it. Wiring a gateway here is the P1 change." Students must pay at the counter or by bank transfer; an admin manually marks invoices paid.
+1. **No online payment gateway** (`src/app/(student)/student/fees/page.tsx`, explicit code comment): "Section 8: no live payment gateway in v1. Rather than a 'Pay Now' button that cannot take a payment, this states how to pay and who confirms it. Wiring a gateway here is the P1 change." Students must pay at the counter or by bank transfer; an admin manually marks invoices paid.
 
-2. **Test Results page does not surface a tutor's rejection reason.** `ResultsFilters`/the results table's Remarks column (`app/(student)/student/results/page.tsx`) renders `row.remarks`, while `reviewSchoolTestResult` (`lib/actions/coursework.ts`) captures a separate `reviewNote` when rejecting a SCHOOL submission. A student whose exam submission is REJECTED sees the "Rejected" badge but not necessarily the reviewer's note explaining why, unless `remarks` and `reviewNote` happen to be the same field (worth confirming against the Prisma schema — flagged here as a plausible UX gap rather than a confirmed bug, since this agent did not trace `reviewNote` all the way into the `TestResult` read shape).
+2. **Test Results page does not surface a tutor's rejection reason.** `ResultsFilters`/the results table's Remarks column (`src/app/(student)/student/results/page.tsx`) renders `row.remarks`, while `reviewSchoolTestResult` (`src/services/actions/coursework.ts`) captures a separate `reviewNote` when rejecting a SCHOOL submission. A student whose exam submission is REJECTED sees the "Rejected" badge but not necessarily the reviewer's note explaining why, unless `remarks` and `reviewNote` happen to be the same field (worth confirming against the Prisma schema — flagged here as a plausible UX gap rather than a confirmed bug, since this agent did not trace `reviewNote` all the way into the `TestResult` read shape).
 
-3. **PostComposer** (`app/(student)/student/classes/[courseOfferingId]/PostComposer.tsx`) contains a forward-looking code comment about "hold the post until a future time" (scheduled posting) — this is tutor-authoring functionality, not student-facing, but is worth noting as an area with an acknowledged future need nearby in the same feature area students consume (the Stream).
+3. **PostComposer** (`src/app/(student)/student/classes/[courseOfferingId]/PostComposer.tsx`) contains a forward-looking code comment about "hold the post until a future time" (scheduled posting) — this is tutor-authoring functionality, not student-facing, but is worth noting as an area with an acknowledged future need nearby in the same feature area students consume (the Stream).
 
 4. **Fee proration is explicitly out of scope** for both MC-driven excused absences and student-initiated class drops: `dropCourse` explicitly warns "Fees already invoiced are not adjusted automatically — contact the center if an adjustment is needed," and `submitMCApplication`'s approval flow states fees are not prorated. Neither is a bug, but both are deliberate manual-process gaps a tester should not mistake for defects.
 
 5. **Reschedule makeup window is date-of-original-session-anchored, not date-of-request-anchored** — this is documented intended behavior (see 4.2), but is worth flagging to product/QA as a possible source of confusion: a student who waits several weeks after a missed class to file a reschedule request may find the 29-day window has already mostly or entirely elapsed, yielding an empty candidate list with the somewhat generic message "Message the center directly to arrange something else." There's no in-app UI signal explaining *why* the window came up empty (i.e., that they waited too long) versus genuinely no sessions being open.
 
-6. **No student-initiated "subject change/add application" distinct from the Enrolment page's Change Class action.** The Application hub only lists MC and Reschedule Class; adding a brand-new subject or changing sections happens directly from Enrolment (4.5), not from Application. This matches the current nav (`components/layout/nav.ts`) exactly — not a gap, just documenting for completeness that testers should not expect a third card under `/student/application`.
+6. **No student-initiated "subject change/add application" distinct from the Enrolment page's Change Class action.** The Application hub only lists MC and Reschedule Class; adding a brand-new subject or changing sections happens directly from Enrolment (4.5), not from Application. This matches the current nav (`src/components/layout/nav.ts`) exactly — not a gap, just documenting for completeness that testers should not expect a third card under `/student/application`.
 
 
 ---
@@ -2990,23 +2980,23 @@ A targeted search of the student-scoped route tree and its actions/queries for `
 
 ## Workflow overview
 
-The PARENT role is a proxy actor. Every screen under `app/(parent)/parent/...` renders data for a
+The PARENT role is a proxy actor. Every screen under `src/app/(parent)/parent/...` renders data for a
 *linked child*, never for the parent's own account — there is no parent-owned data other than the
 set of children linked to them (`ParentStudentLink`, resolved by `getChildren()` /
-`resolveSelectedChild()` in `lib/queries/parent.ts`). Nearly every page therefore starts with the
+`resolveSelectedChild()` in `src/services/queries/parent.ts`). Nearly every page therefore starts with the
 same three steps: resolve the caller's session (`requireRole(Role.PARENT)`), resolve which child is
 selected (`?child=<studentId>` query param, falling back to the first linked child, `notFound()` if
 the id isn't actually linked), and render an `EmptyState` if the parent has no children linked at
 all ("Ask the center to link your child's account to yours").
 
-Nav items, in the authoritative order from `components/layout/nav.ts` (`NAV_BY_ROLE.PARENT`):
+Nav items, in the authoritative order from `src/components/layout/nav.ts` (`NAV_BY_ROLE.PARENT`):
 Dashboard (`/parent`), Progress (`/parent/progress`), Payments (`/parent/payments`), Messages
 (`/parent/messages`), Enrolment (`/parent/enrolment`), MC Application (`/parent/mc`), Pickup
 Settings (`/parent/pickup`). The first four are `primary` (shown in the mobile bottom tab bar); the
 last three fall under "More".
 
 Server-side ownership is enforced independently of what the UI shows: `assertCanAccessStudent()` in
-`lib/auth/guards.ts` re-checks, on every Server Action, that a `studentId` passed in `FormData`
+`src/middleware/auth/guards.ts` re-checks, on every Server Action, that a `studentId` passed in `FormData`
 actually belongs (via `ParentStudentLink`) to the calling parent — the `child` query param on a GET
 request is *never* trusted as the sole gate, and neither is a hidden form field. This is referred to
 throughout the codebase's own comments as "6.2.7" — every action re-derives ownership rather than
@@ -3015,10 +3005,10 @@ trusting what the page happened to render.
 ## 5.1 Dashboard (`/parent`)
 
 ### Workflow overview
-`app/(parent)/parent/page.tsx` greets the parent by first name, shows the admin notice board
+`src/app/(parent)/parent/page.tsx` greets the parent by first name, shows the admin notice board
 (`listAnnouncementsFor`), and — once a child is resolved via `resolveSelectedChild` — renders the
 `ChildSwitcher`, four `StatCard`s (Classes, Attendance, Homework Outstanding, Fees), a "Next
-Classes" list (next 5 scheduled sessions, from `getChildOverview` in `lib/queries/parent.ts`), and a
+Classes" list (next 5 scheduled sessions, from `getChildOverview` in `src/services/queries/parent.ts`), and a
 "Homework Outstanding" list (next 5 items with no submission yet, ordered by due date). Everything
 is computed by `getChildOverview(studentId)`, which runs five queries in parallel: active
 enrolments, most recent invoice, attendance grouped by status, up to 5 outstanding homework items,
@@ -3034,7 +3024,7 @@ and up to 5 upcoming `SCHEDULED` sessions.
 - **Expected Outcome**: `resolveSelectedChild` returns `children[0]` as `selected` (first child by
   `student.user.name asc`). Header description reads "A summary for {child name}." — not the
   multi-child copy. The `ChildSwitcher` component renders nothing (`options.length <= 1` returns
-  `null` per `components/feature/ChildSwitcher.tsx` line 25) — no switcher UI is visible at all.
+  `null` per `src/components/feature/ChildSwitcher.tsx` line 25) — no switcher UI is visible at all.
 - **Notes / Edge Cases**: This is the "hidden if only 1 child" rule the task calls out explicitly —
   confirm no switcher markup exists in the DOM, not just that it's visually collapsed.
 - **Improvement / Not Yet Built**: None identified.
@@ -3118,7 +3108,7 @@ and up to 5 upcoming `SCHEDULED` sessions.
   at all. 2. View `/parent` for each case.
 - **Input Data**: `attendanceRate` derived as `round(attended / total * 100)` where `attended` counts
   `PRESENT` + `LATE` statuses (from `getChildOverview`).
-- **Expected Outcome**: Per `percentTone` in `components/ui/Chart.tsx`: `>= 85` → `success` (green);
+- **Expected Outcome**: Per `percentTone` in `src/components/ui/Chart.tsx`: `>= 85` → `success` (green);
   `70–84` → `warning` (amber); `< 70` → `error` (red); `null` (no sessions marked, i.e. `total === 0`)
   → `neutral`, and the stat card shows `"—"` instead of a percentage.
 - **Notes / Edge Cases**: `LATE` counts as "attended" for the rate calculation — verify a child marked
@@ -3155,9 +3145,9 @@ and up to 5 upcoming `SCHEDULED` sessions.
 ## 5.2 Progress
 
 ### Workflow overview
-`app/(parent)/parent/progress/page.tsx` is a read-only, filterable view of one child's Test Results,
+`src/app/(parent)/parent/progress/page.tsx` is a read-only, filterable view of one child's Test Results,
 Homework, Quizzes, and Recent Attendance, each capped at `PROGRESS_WINDOW = 20` most-recent rows
-(`lib/queries/parent.ts`). An optional `courseOfferingId` query param narrows every panel to a
+(`src/services/queries/parent.ts`). An optional `courseOfferingId` query param narrows every panel to a
 single class (test results are narrowed by *subject* instead, since `TestResult` rows have no
 `courseOfferingId` of their own — and are further filtered to `source: "CENTER"` only once
 subject-scoped, i.e. school-reported results are excluded from a single-class view). Each of the
@@ -3323,7 +3313,7 @@ Tutor notes left `noteForParent` on `TutorStudentNote` are surfaced at the top, 
 ## 5.3 Payments
 
 ### Workflow overview
-`app/(parent)/parent/payments/page.tsx` shows a "Current Invoice" card (the first non-`PAID`
+`src/app/(parent)/parent/payments/page.tsx` shows a "Current Invoice" card (the first non-`PAID`
 invoice, most recent period first) with a line-item breakdown (`InvoiceBreakdown`) and a computed
 late fee, plus an "All Invoices" history table. There is deliberately no online payment gateway in
 v1 — the page states this directly ("Online payment is not available yet. Pay at the center counter
@@ -3364,7 +3354,7 @@ or by bank transfer... An admin marks the invoice paid once it clears").
 - **Role**: PARENT
 - **Steps**: 1. View Payments for a child with an overdue invoice.
 - **Input Data**: `lateFeePerDay` from settings; `dueDate` in the past.
-- **Expected Outcome**: `computeLateFee(dueDate, status, perDay)` from `lib/billing/lateFee.ts`
+- **Expected Outcome**: `computeLateFee(dueDate, status, perDay)` from `src/services/billing/lateFee.ts`
   computes `days = floor((now - dueDate) / MS_PER_DAY)`; `amount = days * perDay`. Both `days` and
   `amount` are only non-zero when `status === "OVERDUE"` AND `perDay > 0` AND `days > 0` — any other
   combination returns `{ days: 0, amount: 0 }`. The `InvoiceBreakdown` component receives this and
@@ -3439,11 +3429,11 @@ or by bank transfer... An admin marks the invoice paid once it clears").
 ## 5.4 Messages (Tutor Follow-up)
 
 ### Workflow overview
-`app/(parent)/parent/messages/page.tsx` renders one `Card` per tutor currently teaching the selected
-child (derived from active enrolments, via `getChildThreads` in `lib/queries/parent.ts`), each with
+`src/app/(parent)/parent/messages/page.tsx` renders one `Card` per tutor currently teaching the selected
+child (derived from active enrolments, via `getChildThreads` in `src/services/queries/parent.ts`), each with
 its own message thread and a `MessageComposer`. Threads are keyed uniquely by
 `(parentId, studentId, tutorId)` — one thread per parent/child/tutor triple, never a free-form inbox.
-`sendMessage` (`lib/actions/messages.ts`) both creates the thread on first send (parent-initiated
+`sendMessage` (`src/services/actions/messages.ts`) both creates the thread on first send (parent-initiated
 only) and appends subsequent messages.
 
 ### Test Cases
@@ -3545,10 +3535,10 @@ only) and appends subsequent messages.
 ## 5.5 Enrolment (on behalf of a child)
 
 ### Workflow overview
-`app/(parent)/parent/enrolment/page.tsx` lets a parent manage a child's active enrolments: view
+`src/app/(parent)/parent/enrolment/page.tsx` lets a parent manage a child's active enrolments: view
 currently-enrolled classes with a "Drop" button, and browse/filter available classes with "Enrol" or
 — for a subject the child is already in — "Change" (swap to a different slot of the same subject).
-Actions live in `lib/actions/enrolment.ts`: `enrolInCourse`, `changeCourse`, `dropCourse`, all shared
+Actions live in `src/services/actions/enrolment.ts`: `enrolInCourse`, `changeCourse`, `dropCourse`, all shared
 across STUDENT/PARENT/ADMIN callers via a common `resolveStudentId()` helper.
 
 ### Test Cases
@@ -3688,11 +3678,11 @@ across STUDENT/PARENT/ADMIN callers via a common `resolveStudentId()` helper.
 ## 5.6 MC Application (on behalf of a child)
 
 ### Workflow overview
-`app/(parent)/parent/mc/page.tsx` and `.../mc/new/page.tsx` share the generic `MCPanel` /
-`MCApplicationForm` components used by every role (`components/feature/MCPanel.tsx`,
+`src/app/(parent)/parent/mc/page.tsx` and `.../mc/new/page.tsx` share the generic `MCPanel` /
+`MCApplicationForm` components used by every role (`src/components/feature/MCPanel.tsx`,
 `MCApplicationForm.tsx`) — for a parent, the form's "Who" step requires picking `onBehalfOfStudentId`
 from the parent's linked children (no leave-type step, since students draw on no leave balance). All
-submission/review/withdrawal logic lives in `lib/actions/mc.ts`.
+submission/review/withdrawal logic lives in `src/services/actions/mc.ts`.
 
 ### Test Cases
 
@@ -3848,11 +3838,11 @@ submission/review/withdrawal logic lives in `lib/actions/mc.ts`.
 ## 5.7 Pickup Settings (Transport)
 
 ### Workflow overview
-`app/(parent)/parent/pickup/page.tsx` is the parent-facing half of the Transport module (shared
+`src/app/(parent)/parent/pickup/page.tsx` is the parent-facing half of the Transport module (shared
 logic with the student's own Transport screen and the admin's Transport oversight screen). It shows
 either the child's current reservation (route, driver location, pickup time/address, cancel/rearrange
 controls, subject to a lead-time lock) or, if unreserved, a "Reserve Transport" form listing active
-routes with computed seat availability. Actions live in `lib/actions/transport.ts`.
+routes with computed seat availability. Actions live in `src/services/actions/transport.ts`.
 
 ### Test Cases
 
@@ -4026,7 +4016,7 @@ routes with computed seat availability. Actions live in `lib/actions/transport.t
 ## 5.8 Homework detail (read-only, reached from Dashboard/Progress)
 
 ### Workflow overview
-`app/(parent)/parent/homework/[homeworkId]/page.tsx` is a read-only mirror of the student's own
+`src/app/(parent)/parent/homework/[homeworkId]/page.tsx` is a read-only mirror of the student's own
 homework page: brief, tutor materials, this-child's-only comment thread, and their submission if
 any. No submit/upload controls exist here — a parent cannot submit homework on the child's behalf.
 
@@ -4062,7 +4052,7 @@ any. No submit/upload controls exist here — a parent cannot submit homework on
 ## 5.9 Quiz detail (read-only, reached from Progress)
 
 ### Workflow overview
-`app/(parent)/parent/quiz/[quizId]/page.tsx` mirrors the student's own quiz-review screen: questions
+`src/app/(parent)/parent/quiz/[quizId]/page.tsx` mirrors the student's own quiz-review screen: questions
 and the child's own answers, gated on whether the tutor has released results
 (`showResultsToStudent`).
 
@@ -4110,7 +4100,7 @@ and the child's own answers, gated on whether the tutor has released results
 
 The DRIVER role manages transport duty: their assigned route(s), the students on those routes,
 live on/off-duty location sharing, weekly availability, route-change requests, and their own leave
-(MC) applications. Nav items in order (`NAV_BY_ROLE.DRIVER` in `components/layout/nav.ts`):
+(MC) applications. Nav items in order (`NAV_BY_ROLE.DRIVER` in `src/components/layout/nav.ts`):
 Dashboard (`/driver`), Students (`/driver/students`), On Duty (`/driver/duty`), Availability
 (`/driver/availability`), MC Application (`/driver/mc`) — all five are `primary` in the mobile tab
 bar except MC Application, which falls under "More". Every driver-scoped page starts with
@@ -4118,14 +4108,14 @@ bar except MC Application, which falls under "More". Every driver-scoped page st
 account has no `DriverProfile`).
 
 Route ownership is enforced the same way student ownership is on the parent side:
-`assertOwnsRoute(user, routeId)` in `lib/auth/guards.ts` lets ADMIN touch any route but restricts a
+`assertOwnsRoute(user, routeId)` in `src/middleware/auth/guards.ts` lets ADMIN touch any route but restricts a
 DRIVER to routes where `driver: { userId: user.id }` — used inside `markPickupDrop` to stop a driver
 acting on a reservation that belongs to someone else's route.
 
 ## 6.1 Dashboard (`/driver`)
 
 ### Workflow overview
-`app/(driver)/driver/page.tsx` shows a greeting, the notice board, a `StaffClockButton`
+`src/app/(driver)/driver/page.tsx` shows a greeting, the notice board, a `StaffClockButton`
 (geofenced daily clock-in/out shared with other staff roles), a "Go on duty"/"Manage duty" shortcut,
 four stat cards (Routes, Students Today, Vehicle, Duty), and one card per assigned route listing its
 booked students with pickup time and address.
@@ -4203,7 +4193,7 @@ booked students with pickup time and address.
 ## 6.2 Students (`/driver/students`)
 
 ### Workflow overview
-`app/(driver)/driver/students/page.tsx` lists the driver's assigned routes, each with its booked
+`src/app/(driver)/driver/students/page.tsx` lists the driver's assigned routes, each with its booked
 students in pickup order, and one-tap Pickup/Drop/No-Show controls per student — this is the
 driver-facing surface for the same `markPickupDrop` action referenced in the Transport module the
 admin and parent also touch.
@@ -4283,7 +4273,7 @@ admin and parent also touch.
   setHours(0,0,0,0)`) — NOT the center's `Asia/Kuala_Lumpur`-aware `startOfToday()` helper used
   elsewhere in the codebase. Worth a dedicated test around midnight server-time to confirm whether
   this creates an early/late boundary mismatch versus the rest of the app's timezone-aware "today"
-  logic (e.g. `lib/queries/common.ts`'s `startOfToday`).
+  logic (e.g. `src/services/queries/common.ts`'s `startOfToday`).
 - **Improvement / Not Yet Built**: `markPickupDrop`'s "today" boundary
   (`new Date(); setHours(0,0,0,0)`) uses the server/local day boundary rather than the app's
   established `startOfToday()` center-timezone helper used everywhere else (attendance, MC staleness,
@@ -4319,7 +4309,7 @@ admin and parent also touch.
 ## 6.3 On Duty (`/driver/duty`)
 
 ### Workflow overview
-`app/(driver)/driver/duty/page.tsx` + `DutyToggle.tsx` is foreground-only live location sharing
+`src/app/(driver)/driver/duty/page.tsx` + `DutyToggle.tsx` is foreground-only live location sharing
 (explicitly NOT background tracking — the code comments are emphatic about this limitation).
 Toggling on duty starts a 30-second geolocation ping loop (`pingDriverLocation`) that runs only while
 the browser tab is visible; toggling off duty deletes all of that driver's shared pings immediately.
@@ -4413,7 +4403,7 @@ the browser tab is visible; toggling off duty deletes all of that driver's share
 ## 6.4 Availability (`/driver/availability`)
 
 ### Workflow overview
-`app/(driver)/driver/availability/page.tsx` combines two independent features: (1) weekly recurring
+`src/app/(driver)/driver/availability/page.tsx` combines two independent features: (1) weekly recurring
 availability windows (`DriverAvailability` rows, add/remove, overlap-checked per day) and (2) a
 route-change request flow (`RouteChangeRequest`, one pending request at a time, admin-decided) — the
 driver-initiated side of route (re)assignment that the admin also acts on.
@@ -4550,11 +4540,11 @@ driver-initiated side of route (re)assignment that the admin also acts on.
 ## 6.5 MC Application (driver's own leave)
 
 ### Workflow overview
-`app/(driver)/driver/mc/page.tsx` and `.../mc/new/page.tsx` reuse the same generic `MCPanel` /
+`src/app/(driver)/driver/mc/page.tsx` and `.../mc/new/page.tsx` reuse the same generic `MCPanel` /
 `MCApplicationForm` as every other role, but for a DRIVER the form shows the staff-only "Leave Type"
 step (drawing against `getLeaveBalances`) and never the "on behalf of a child" step (drivers have no
 linked students). Leave balances and deduction rules are identical to the tutor/admin staff-leave
-path in `lib/actions/mc.ts`.
+path in `src/services/actions/mc.ts`.
 
 ### Test Cases
 
@@ -4682,7 +4672,7 @@ path in `lib/actions/mc.ts`.
 ## 6.6 Driver actions on Transport reservations (cross-reference)
 
 ### Workflow overview
-This is the driver-specific side of the shared Transport feature (`lib/actions/transport.ts`) that
+This is the driver-specific side of the shared Transport feature (`src/services/actions/transport.ts`) that
 admins configure and families/students consume. Beyond `markPickupDrop` (already covered in 6.2), a
 driver also indirectly triggers `pingDriverLocation`/`setDutyStatus` (6.3) which feed the
 `DriverLocationMap` families see on `/parent/pickup` and `/student/transport`, and the driver-
@@ -4752,9 +4742,9 @@ initiated `requestRouteChange`/`withdrawRouteChange` (6.4) which an admin decide
 # Appendix: Known Gaps & Future Work (Parent + Driver Modules)
 
 A repository-wide search for `TODO`, `FIXME`, `"not yet"`, and `"future"` (case-insensitive) across
-every parent- and driver-scoped page, action, and query file (`app/(parent)/**`, `app/(driver)/**`,
-`lib/actions/enrolment.ts`, `lib/actions/mc.ts`, `lib/actions/messages.ts`, `lib/actions/transport.ts`,
-`lib/queries/parent.ts`, `lib/queries/driver.ts`, and the shared `ChildSwitcher`/`MCPanel`/
+every parent- and driver-scoped page, action, and query file (`src/app/(parent)/**`, `src/app/(driver)/**`,
+`src/services/actions/enrolment.ts`, `src/services/actions/mc.ts`, `src/services/actions/messages.ts`, `src/services/actions/transport.ts`,
+`src/services/queries/parent.ts`, `src/services/queries/driver.ts`, and the shared `ChildSwitcher`/`MCPanel`/
 `MCApplicationForm`/`TransportForms` components) turned up **no explicit `TODO`/`FIXME` comments**.
 The one literal "not yet available" string found is intentional, user-facing copy (Payments page: "
 Online payment is not available yet."), not a marker of unfinished code.

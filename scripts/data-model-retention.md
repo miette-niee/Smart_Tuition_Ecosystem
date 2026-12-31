@@ -3,7 +3,8 @@
 ### Current state
 
 **`scripts/purge-old-data.ts` implements the categories below.** It defaults
-to a dry run (prints what it would delete); pass `--execute` to actually
+to a dry run (prints what it would delete) on the branch named by the
+required `--branch <slug>`; pass `--execute` to actually
 delete, or `--only=chat,pings,...` to scope a run to specific categories.
 `runYearEndRollover` (`src/services/rollover.ts`) is separate — it ends
 enrolments, bumps grade levels, soft-deletes graduating students and

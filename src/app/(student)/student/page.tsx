@@ -62,9 +62,11 @@ const HOMEWORK_PREVIEW_SIZE = 5;
 
 export default async function StudentDashboard() {
   const user = await requireRole(Role.STUDENT);
-  const notices = await listAnnouncementsFor(user.role, user.id);
-  const studentId = await getStudentId(user.id);
-  const hiddenSections = await getHiddenSections(Role.STUDENT);
+  const [notices, studentId, hiddenSections] = await Promise.all([
+    listAnnouncementsFor(user.role, user.id),
+    getStudentId(user.id),
+    getHiddenSections(Role.STUDENT),
+  ]);
 
   const [todayClasses, nextClasses, homework, insights, pendingMC] = await Promise.all([
     getTodayClasses(studentId),

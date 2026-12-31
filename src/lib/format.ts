@@ -227,7 +227,7 @@ export function formatDateAutoYear(date: Date | string): string {
     : formatDate(value);
 }
 
-const MONTHS = [
+export const MONTHS = [
   "January", "February", "March", "April", "May", "June",
   "July", "August", "September", "October", "November", "December",
 ];
@@ -242,8 +242,6 @@ export function monthNameLabel(period: string): string {
   const [, month] = period.split("-").map(Number);
   return MONTHS[month - 1] ?? period;
 }
-
-export const formatDateNumeric = formatDate;
 
 export function formatDateShort(date: Date | string): string {
   const value = new Date(date);

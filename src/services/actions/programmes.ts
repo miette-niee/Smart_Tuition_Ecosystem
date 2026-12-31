@@ -11,7 +11,17 @@ import {
 import { prisma } from "@/models/db/prisma";
 import { attachFile } from "@/services/files/attachments";
 import { logAudit } from "@/services/audit";
-import type { QuizQuestion } from "@/services/quiz";
+import {
+  checkedAnswer,
+  isAutoGradable,
+  isCorrectAnswer,
+  parseQuizAnswer,
+  type CheckedAnswer,
+  type QuizAnswer,
+  type QuizQuestion,
+} from "@/services/quiz";
+import { getSignQuiz } from "@/services/queries/programmes";
+import { passesSignQuiz } from "@/lib/signQuizQuestions";
 import { programmePublished } from "@/services/notifications/alerts";
 import { programmeContentField } from "@/services/programmes";
 import { fail, firstErrors, guarded, ok, type ActionResult } from "./result";
@@ -69,6 +79,16 @@ export async function enrolInProgramme(_prev: ActionResult | null, formData: For
   });
 }
 
+const signPicksSchema = z.array(z.object({ src: z.string(), answer: z.string().nullable() })).max(500);
+
+function parseJson(value: FormDataEntryValue | null): unknown {
+  try {
+    return JSON.parse(String(value ?? ""));
+  } catch {
+    return null;
+  }
+}
+
 export async function markLessonComplete(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
   return guarded(async () => {
     const user = await getSessionUser();
@@ -87,100 +107,135 @@ export async function markLessonComplete(_prev: ActionResult | null, formData: F
 
     const lesson = await prisma.programmeLesson.findFirst({
       where: { id: lessonId, status: "PUBLISHED", module: { level: { programmeId } } },
-      select: { id: true },
+      select: { id: true, title: true, images: true, assessments: { select: { id: true } } },
     });
     if (!lesson) return fail("That lesson could not be found.");
 
+    const signQuiz = await getSignQuiz(programmeId, lesson);
+    if (signQuiz) {
+      const picks = signPicksSchema.safeParse(parseJson(formData.get("picks")));
+      if (!picks.success || !passesSignQuiz(signQuiz.signs, picks.data, signQuiz.questionLimit)) {
+        return fail("Score more than 50% to complete this lesson.");
+      }
+    } else if (lesson.assessments.length > 0) {
+      return fail("Take the quiz to complete this lesson.");
+    }
     await recordProgress(student.id, programmeId, "lesson_marked_complete", "COMPLETED", lessonId);
     revalidatePath(`/student/programmes/${programmeId}`);
     return ok("Marked complete.");
   });
 }
 
+const QUIZ_ALREADY_TAKEN = "You've already taken this quiz.";
+
+async function openQuizAttempt(programmeId: string, assessmentId: string) {
+  const user = await getSessionUser();
+  if (!user || user.role !== Role.STUDENT) throw new AuthorizationError();
+  const student = await requireStudentProfile(user.id);
+
+  const assessment = await prisma.programmeAssessment.findFirst({
+    where: { id: assessmentId, lesson: { status: "PUBLISHED", module: { level: { programmeId } } } },
+    select: { questions: true, lessonId: true },
+  });
+  if (!assessment) return { error: "That quiz could not be found." };
+
+  const enrolment = await prisma.programmeEnrolment.findUnique({
+    where: { studentId_programmeId: { studentId: student.id, programmeId } },
+    select: { status: true },
+  });
+  if (!enrolment || enrolment.status !== "ACTIVE") return { error: "Enrol in this programme first." };
+
+  const questions = assessment.questions as unknown as QuizQuestion[];
+  await prisma.programmeAssessmentSubmission.createMany({
+    data: [{ assessmentId, studentId: student.id, answers: {}, maxScoreSnapshot: questions.length }],
+    skipDuplicates: true,
+  });
+  const attempt = await readAttempt(assessmentId, student.id);
+  if (attempt.status === "SUBMITTED") return { error: QUIZ_ALREADY_TAKEN };
+  return { student, lessonId: assessment.lessonId, questions, attempt };
+}
+
+async function readAttempt(assessmentId: string, studentId: string) {
+  const row = await prisma.programmeAssessmentSubmission.findUniqueOrThrow({
+    where: { assessmentId_studentId: { assessmentId, studentId } },
+    select: { id: true, status: true, answers: true },
+  });
+  return { ...row, answers: row.answers as Record<string, QuizAnswer> };
+}
+
+function unchangedAttempt(attempt: { id: string; answers: Record<string, QuizAnswer> }) {
+  return { id: attempt.id, status: "DRAFT" as const, answers: { equals: attempt.answers } };
+}
+
+export async function checkQuizAnswer(
+  programmeId: string,
+  assessmentId: string,
+  questionId: string,
+  selected: number[],
+): Promise<({ ok: true } & CheckedAnswer) | { ok: false; error: string }> {
+  let checked: CheckedAnswer | null = null;
+  const result = await guarded(async () => {
+    const opened = await openQuizAttempt(String(programmeId), String(assessmentId));
+    if ("error" in opened) return fail(opened.error!);
+    const { attempt, questions, student } = opened;
+
+    const question = questions.find((candidate) => candidate.id === questionId);
+    if (!question) return fail("That quiz could not be found.");
+
+    let locked: QuizAnswer | undefined = attempt.answers[question.id];
+    if (locked === undefined) {
+      const answer = parseQuizAnswer(question, [selected].flat().map(String));
+      if (answer === null) return fail("Choose an answer first.");
+      const { count } = await prisma.programmeAssessmentSubmission.updateMany({
+        where: unchangedAttempt(attempt),
+        data: { answers: { ...attempt.answers, [question.id]: answer } },
+      });
+      locked = count > 0 ? answer : (await readAttempt(assessmentId, student.id)).answers[question.id];
+      if (locked === undefined) return fail("Could not check that answer. Try again.");
+    }
+
+    checked = checkedAnswer(question, locked);
+    return ok();
+  });
+  if (!result.ok) return { ok: false, error: result.error };
+  return { ok: true, ...checked! };
+}
+
 export async function submitProgrammeAssessment(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
   return guarded(async () => {
-    const user = await getSessionUser();
-    if (!user || user.role !== Role.STUDENT) throw new AuthorizationError();
-    const student = await requireStudentProfile(user.id);
-    const assessmentId = String(formData.get("assessmentId") ?? "");
     const programmeId = String(formData.get("programmeId") ?? "");
+    const opened = await openQuizAttempt(programmeId, String(formData.get("assessmentId") ?? ""));
+    if ("error" in opened) return fail(opened.error!);
+    const { attempt, questions, student, lessonId } = opened;
 
-    const assessment = await prisma.programmeAssessment.findUnique({
-      where: { id: assessmentId },
-      include: { lesson: { include: { module: { include: { level: { select: { programmeId: true } } } } } } },
-    });
-    if (!assessment || assessment.lesson.module.level.programmeId !== programmeId) {
-      return fail("That quiz could not be found.");
-    }
-
-    const enrolment = await prisma.programmeEnrolment.findUnique({
-      where: { studentId_programmeId: { studentId: student.id, programmeId } },
-      select: { status: true },
-    });
-    if (!enrolment || enrolment.status !== "ACTIVE") {
-      return fail("Enrol in this programme first.");
-    }
-
-    const questions = assessment.questions as unknown as QuizQuestion[];
-    const answers: Record<string, number | number[]> = {};
-    let score = 0;
-
+    const answers: Record<string, QuizAnswer> = {};
     for (const question of questions) {
-      const name = `q-${question.id}`;
-      if (question.type === "MULTISELECT") {
-        const selected = formData
-          .getAll(name)
-          .map((v) => Number(v))
-          .filter((n) => !Number.isNaN(n))
-          .sort((a, b) => a - b);
-        if (selected.length === 0) continue;
-        answers[question.id] = selected;
-        const correct = [...(question.correctIndices ?? [])].sort((a, b) => a - b);
-        if (selected.length === correct.length && selected.every((v, i) => v === correct[i])) {
-          score++;
-        }
-        continue;
-      }
-
-      const raw = formData.get(name);
-      if (raw === null || String(raw).trim() === "") continue;
-      const selected = Number(raw);
-      if (Number.isNaN(selected)) continue;
-      answers[question.id] = selected;
-      if (selected === question.correctIndex) score++;
+      const answer =
+        attempt.answers[question.id] ??
+        parseQuizAnswer(question, formData.getAll(`q-${question.id}`).map(String));
+      if (answer === null) return fail("Answer every question before submitting.");
+      answers[question.id] = answer;
     }
+    const score = questions.filter((question) => isCorrectAnswer(question, answers[question.id])).length;
+    const maxScore = questions.filter(isAutoGradable).length;
 
-    if (Object.keys(answers).length < questions.length) {
-      return fail("Answer every question before submitting.");
-    }
-
-    await prisma.programmeAssessmentSubmission.upsert({
-      where: { assessmentId_studentId: { assessmentId, studentId: student.id } },
-      create: {
-        assessmentId,
-        studentId: student.id,
-        answers: answers as Prisma.InputJsonValue,
+    const { count } = await prisma.programmeAssessmentSubmission.updateMany({
+      where: unchangedAttempt(attempt),
+      data: {
+        answers,
         status: "SUBMITTED",
-        maxScoreSnapshot: questions.length,
-        tutorFinalScore: score,
-        submittedAt: new Date(),
-        gradedAt: new Date(),
-      },
-      update: {
-        answers: answers as Prisma.InputJsonValue,
-        status: "SUBMITTED",
-        maxScoreSnapshot: questions.length,
+        maxScoreSnapshot: maxScore,
         tutorFinalScore: score,
         submittedAt: new Date(),
         gradedAt: new Date(),
       },
     });
-
-    await recordProgress(student.id, programmeId, "lesson_quiz_submitted", "COMPLETED", assessment.lessonId);
+    if (count === 0) return fail(QUIZ_ALREADY_TAKEN);
+    await recordProgress(student.id, programmeId, "lesson_quiz_submitted", "COMPLETED", lessonId);
 
     revalidatePath(`/student/programmes/${programmeId}`);
-    revalidatePath(`/student/programmes/${programmeId}/lessons/${assessment.lessonId}`);
-    return ok(`Scored ${score}/${questions.length}.`);
+    revalidatePath(`/student/programmes/${programmeId}/lessons/${lessonId}`);
+    return ok(`Scored ${score}/${maxScore}.`);
   });
 }
 

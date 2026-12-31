@@ -4,7 +4,7 @@ import { prisma } from "@/models/db/prisma";
 const SEQUENCE_WIDTH = 4;
 const MAX_ATTEMPTS = 10;
 
-export type InvoiceNumberIssuer = () => string;
+type InvoiceNumberIssuer = () => string;
 
 function prefixFor(period: string): string {
   return `INV-${period.replace("-", "")}`;

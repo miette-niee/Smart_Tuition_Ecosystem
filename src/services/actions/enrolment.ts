@@ -12,6 +12,7 @@ import {
 import { DAY_NAMES, formatDate, formatTimeRange } from "@/lib/format";
 import { dropScheduled, enrolledInClass } from "@/services/notifications/alerts";
 import { syncClassGroupMembership } from "@/services/messaging/classGroups";
+import { lockFreeSeats } from "@/services/enrolmentSeats";
 import { startOfNextBillingPeriod } from "@/services/billing/periods";
 import { fail, guarded, ok, type ActionResult } from "./result";
 
@@ -61,11 +62,8 @@ export async function enrolInCourse(
       return fail("Already enrolled in that class.");
     }
 
-    if (offering._count.enrolments >= offering.capacity) {
-      return fail(
-        `${offering.subject.name} is full (${offering.capacity} places). Ask the center about opening another slot.`,
-      );
-    }
+    const fullMessage = `${offering.subject.name} is full (${offering.capacity} places). Ask the center about opening another slot.`;
+    if (offering._count.enrolments >= offering.capacity) return fail(fullMessage);
 
     const clash = await prisma.enrolment.findFirst({
       where: {
@@ -85,16 +83,20 @@ export async function enrolInCourse(
       );
     }
 
-    const enrolment = existing
-      ? await prisma.enrolment.update({
-          where: { id: existing.id },
-          data: { status: "ACTIVE", enrolledAt: new Date() },
-          select: { id: true },
-        })
-      : await prisma.enrolment.create({
-          data: { studentId, courseOfferingId },
-          select: { id: true },
-        });
+    const enrolment = await prisma.$transaction(async (tx) => {
+      if ((await lockFreeSeats(tx, courseOfferingId)) <= 0) return null;
+      return existing
+        ? tx.enrolment.update({
+            where: { id: existing.id },
+            data: { status: "ACTIVE", enrolledAt: new Date() },
+            select: { id: true },
+          })
+        : tx.enrolment.create({
+            data: { studentId, courseOfferingId },
+            select: { id: true },
+          });
+    });
+    if (!enrolment) return fail(fullMessage);
 
     await syncClassGroupMembership(courseOfferingId);
     await enrolledInClass(studentId, {

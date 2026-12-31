@@ -1,6 +1,6 @@
 import { ProgressBar, RingChart } from "@/components/ui/Chart";
 
-export interface SubjectAttendance {
+interface SubjectAttendance {
   name: string;
   present: number;
   total: number;

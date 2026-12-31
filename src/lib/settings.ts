@@ -6,7 +6,7 @@ const SETTING_KEYS = {
   radius: "checkin_radius_m",
 } as const;
 
-export interface CenterLocation {
+interface CenterLocation {
   lat: number;
   lng: number;
   radiusMeters: number;

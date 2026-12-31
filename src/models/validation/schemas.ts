@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { InvoiceStatus, UserStatus } from "@prisma/client";
+import { UserStatus } from "@prisma/client";
 
 const dateString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose a date.");
 const timeString = z.string().regex(/^\d{2}:\d{2}$/, "Choose a time.");
@@ -18,7 +18,7 @@ export const mcApplicationSchema = z
     path: ["dateTo"],
   });
 
-export const mcReviewSchema = z.object({
+export const requestReviewSchema = z.object({
   id: z.string().min(1),
   decision: z.enum(["APPROVED", "REJECTED"]),
   reviewNote: z.string().optional(),
@@ -42,12 +42,6 @@ export const claimSchema = z.object({
   description: z
     .string()
     .min(5, "Give a short explanation — what it was for and when."),
-});
-
-export const claimReviewSchema = z.object({
-  id: z.string().min(1),
-  decision: z.enum(["APPROVED", "REJECTED"]),
-  reviewNote: z.string().optional(),
 });
 
 export const REPORT_CATEGORIES = [
@@ -82,12 +76,6 @@ export const teachingRequestSchema = z.object({
   reason: z
     .string()
     .min(10, "Give a short reason — the admin needs it to decide."),
-});
-
-export const teachingRequestReviewSchema = z.object({
-  id: z.string().min(1),
-  decision: z.enum(["APPROVED", "REJECTED"]),
-  reviewNote: z.string().optional(),
 });
 
 export const tutorSubjectRemoveSchema = z.object({
@@ -234,12 +222,6 @@ export const testResultSchema = z.object({
   date: dateString,
 });
 
-export const testResultReviewSchema = z.object({
-  id: z.string().min(1),
-  decision: z.enum(["APPROVED", "REJECTED"]),
-  reviewNote: z.string().optional(),
-});
-
 export const replacementRequestSchema = z
   .object({
     originalSessionId: z.string().min(1, "Choose the class to replace."),
@@ -257,13 +239,6 @@ export const replacementRequestSchema = z
 export const replacementReviewSchema = z.object({
   id: z.string().min(1),
   decision: z.enum(["APPROVED", "REJECTED"]),
-});
-
-export const invoiceUpdateSchema = z.object({
-  id: z.string().min(1),
-  status: z.nativeEnum(InvoiceStatus),
-  amount: z.coerce.number().min(0).optional(),
-  note: z.string().optional(),
 });
 
 export const reservationSchema = z.object({

@@ -1,28 +1,25 @@
 "use client";
 
 import { useRef } from "react";
-import { cn } from "@/lib/cn";
+
+const LENGTH = 6;
 
 export function OtpInput({
-  length = 6,
   value,
   onChange,
   name,
   autoFocus,
-  disabled,
 }: {
-  length?: number;
   value: string;
   onChange: (value: string) => void;
   name?: string;
   autoFocus?: boolean;
-  disabled?: boolean;
 }) {
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
 
   function setDigitAt(index: number, digit: string) {
-    const chars = value.padEnd(length, " ").split("");
-    chars[index] = digit;
+    const chars = value.padEnd(LENGTH, " ").split("");
+    chars[index] = digit || " ";
     onChange(chars.join("").trimEnd());
   }
 
@@ -32,12 +29,12 @@ export function OtpInput({
       setDigitAt(index, "");
       return;
     }
-    const chars = value.padEnd(length, " ").split("");
-    for (let i = 0; i < digits.length && index + i < length; i++) {
+    const chars = value.padEnd(LENGTH, " ").split("");
+    for (let i = 0; i < digits.length && index + i < LENGTH; i++) {
       chars[index + i] = digits[i];
     }
     onChange(chars.join("").trimEnd());
-    inputRefs.current[Math.min(index + digits.length, length - 1)]?.focus();
+    inputRefs.current[Math.min(index + digits.length, LENGTH - 1)]?.focus();
   }
 
   function handleKeyDown(index: number, event: React.KeyboardEvent<HTMLInputElement>) {
@@ -51,7 +48,7 @@ export function OtpInput({
       }
     } else if (event.key === "ArrowLeft" && index > 0) {
       inputRefs.current[index - 1]?.focus();
-    } else if (event.key === "ArrowRight" && index < length - 1) {
+    } else if (event.key === "ArrowRight" && index < LENGTH - 1) {
       inputRefs.current[index + 1]?.focus();
     }
   }
@@ -60,7 +57,7 @@ export function OtpInput({
     <div className="flex flex-col gap-1.5">
       <label className="text-sm font-medium text-primary">Authenticator code</label>
       <div className="flex justify-between gap-2">
-        {Array.from({ length }, (_, index) => (
+        {Array.from({ length: LENGTH }, (_, index) => (
           <input
             key={index}
             ref={(el) => {
@@ -69,18 +66,14 @@ export function OtpInput({
             type="text"
             inputMode="numeric"
             autoComplete={index === 0 ? "one-time-code" : "off"}
-            maxLength={1}
-            disabled={disabled}
+            maxLength={LENGTH - index}
             autoFocus={autoFocus && index === 0}
             value={value[index]?.trim() ?? ""}
             onChange={(event) => handleChange(index, event.target.value)}
             onKeyDown={(event) => handleKeyDown(index, event)}
             onFocus={(event) => event.target.select()}
-            className={cn(
-              "h-14 w-full min-w-0 rounded-lg border border-border bg-field text-center text-xl font-semibold text-primary",
-              disabled && "bg-surface text-secondary",
-            )}
-            aria-label={`Digit ${index + 1} of ${length}`}
+            className="h-14 w-full min-w-0 rounded-lg border border-border bg-field text-center text-xl font-semibold text-primary"
+            aria-label={`Digit ${index + 1} of ${LENGTH}`}
           />
         ))}
       </div>

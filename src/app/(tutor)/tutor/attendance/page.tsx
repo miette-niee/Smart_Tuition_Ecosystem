@@ -1,9 +1,8 @@
 import Link from "next/link";
 import { Calendar } from "lucide-react";
 import { Role } from "@prisma/client";
-import { requireRole } from "@/middleware/auth/guards";
+import { assertOwnsOffering, requireRole } from "@/middleware/auth/guards";
 import { getMarkableSessions, getSessionRoster, getTutorId } from "@/services/queries/tutor";
-import { assertOwnsOffering } from "@/middleware/auth/guards";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";

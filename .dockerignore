@@ -8,6 +8,9 @@ node_modules
 .env
 .env.*
 !.env.example
+.tenancy
+.mfa-secrets
+backups
 storage
 tests
 coverage

@@ -5,7 +5,7 @@ import { useLayoutEffect, useState } from "react";
 const GAP = 4;
 const VIEWPORT_MARGIN = 8;
 
-export interface FloatingPosition {
+interface FloatingPosition {
   top?: number;
   bottom?: number;
   left: number;

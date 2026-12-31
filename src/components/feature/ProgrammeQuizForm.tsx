@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState, useTransition } from "react";
 import { Check, ChevronRight, Send, X } from "lucide-react";
 import { ActionForm } from "@/components/feature/ActionForm";
 import { Button } from "@/components/ui/Button";
-import { submitProgrammeAssessment } from "@/services/actions/programmes";
-import { seededShuffle, type QuizQuestion } from "@/services/quiz";
+import { useToast } from "@/components/ui/Toast";
+import { checkQuizAnswer, submitProgrammeAssessment } from "@/services/actions/programmes";
+import { seededShuffle, type CheckedAnswer, type UnansweredQuestion } from "@/services/quiz";
 import { cn } from "@/lib/cn";
 
 interface RenderOption {
@@ -13,11 +14,11 @@ interface RenderOption {
   originalIndex: number;
 }
 
-interface RenderQuestion extends QuizQuestion {
+interface RenderQuestion extends UnansweredQuestion {
   renderOptions: RenderOption[];
 }
 
-function buildRenderQuestions(questions: QuizQuestion[], randomizeOrder: boolean): RenderQuestion[] {
+function buildRenderQuestions(questions: UnansweredQuestion[], randomizeOrder: boolean): RenderQuestion[] {
   if (!randomizeOrder) {
     return questions.map((question) => ({
       ...question,
@@ -33,27 +34,29 @@ function buildRenderQuestions(questions: QuizQuestion[], randomizeOrder: boolean
   });
 }
 
-function correctIndicesOf(question: QuizQuestion): number[] {
-  if (question.type === "MULTISELECT") return question.correctIndices ?? [];
-  return question.correctIndex !== undefined ? [question.correctIndex] : [];
-}
-
 export function ProgrammeQuizForm({
   assessmentId,
   programmeId,
   questions,
+  checkedAnswers,
   randomizeOrder = false,
 }: {
   assessmentId: string;
   programmeId: string;
-  questions: QuizQuestion[];
+  questions: UnansweredQuestion[];
+  checkedAnswers: Record<string, CheckedAnswer>;
   randomizeOrder?: boolean;
 }) {
   const [renderQuestions] = useState(() => buildRenderQuestions(questions, randomizeOrder));
   const containerRef = useRef<HTMLDivElement>(null);
-  const [answeredIds, setAnsweredIds] = useState<Set<string>>(new Set());
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [revealed, setRevealed] = useState<Record<string, number[]>>({});
+  const [answeredIds, setAnsweredIds] = useState<Set<string>>(() => new Set(Object.keys(checkedAnswers)));
+  const [currentIndex, setCurrentIndex] = useState(() => {
+    const firstOpen = renderQuestions.findIndex((question) => !checkedAnswers[question.id]);
+    return firstOpen === -1 ? renderQuestions.length - 1 : firstOpen;
+  });
+  const [revealed, setRevealed] = useState(checkedAnswers);
+  const [checking, startChecking] = useTransition();
+  const toast = useToast();
 
   const recompute = useCallback(() => {
     const root = containerRef.current;
@@ -73,7 +76,15 @@ export function ProgrammeQuizForm({
     const selected = [...root.querySelectorAll<HTMLInputElement>(`input[name="q-${question.id}"]:checked`)].map(
       (input) => Number(input.value),
     );
-    setRevealed((prev) => ({ ...prev, [question.id]: selected }));
+    startChecking(async () => {
+      const result = await checkQuizAnswer(programmeId, assessmentId, question.id, selected);
+      if (!result.ok) {
+        toast(result.error, "error");
+        return;
+      }
+      const { selected: locked, correctIndices } = result;
+      setRevealed((prev) => ({ ...prev, [question.id]: { selected: locked, correctIndices } }));
+    });
   };
 
   const advance = () => {
@@ -97,9 +108,8 @@ export function ProgrammeQuizForm({
       <input type="hidden" name="programmeId" value={programmeId} />
       <div ref={containerRef} onChange={recompute}>
         {renderQuestions.map((question, index) => {
-          const selected = revealed[question.id];
-          const isRevealed = selected !== undefined;
-          const correctIndices = correctIndicesOf(question);
+          const checked = revealed[question.id];
+          const isRevealed = checked !== undefined;
 
           return (
             <div key={question.id} className={index === currentIndex ? "flex flex-col gap-3" : "hidden"}>
@@ -117,8 +127,8 @@ export function ProgrammeQuizForm({
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {question.renderOptions.map(({ text, originalIndex }) => {
-                  const isCorrect = correctIndices.includes(originalIndex);
-                  const isSelected = selected?.includes(originalIndex) ?? false;
+                  const isCorrect = checked?.correctIndices.includes(originalIndex) ?? false;
+                  const isSelected = checked?.selected.includes(originalIndex) ?? false;
 
                   return (
                     <label
@@ -148,6 +158,7 @@ export function ProgrammeQuizForm({
                         type={question.type === "MULTISELECT" ? "checkbox" : "radio"}
                         name={`q-${question.id}`}
                         value={originalIndex}
+                        defaultChecked={checkedAnswers[question.id]?.selected.includes(originalIndex)}
                         className={cn("h-4 w-4 shrink-0 accent-[var(--color-action)]", isRevealed && "hidden")}
                       />
                       {text}
@@ -165,6 +176,7 @@ export function ProgrammeQuizForm({
                     type="button"
                     variant="success"
                     icon={ChevronRight}
+                    loading={checking}
                     disabled={!answeredIds.has(question.id)}
                     onClick={() => reveal(question)}
                   >

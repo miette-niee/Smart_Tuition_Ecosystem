@@ -5,7 +5,7 @@ import { notifyCronFailure, pingCronHeartbeat } from "@/lib/monitoring/cronAlert
 import { branchUnreachable, cronFailed } from "@/services/notifications/alerts";
 import { recordCronRun } from "@/services/notifications/cronHeartbeat";
 
-export interface BranchedCronOptions<T> {
+interface BranchedCronOptions<T> {
   name: string;
   work: () => Promise<T>;
   changed?: (result: T) => boolean;

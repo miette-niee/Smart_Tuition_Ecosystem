@@ -1,8 +1,12 @@
-import { PrismaClient } from "@prisma/client";
+import { connectToBranch } from "./lib/branchDatabase";
 
-const prisma = new PrismaClient();
+let disconnect: (() => Promise<void>) | undefined;
 
 async function main() {
+  const { prisma, source } = await connectToBranch();
+  disconnect = () => prisma.$disconnect();
+  console.log(`Counting rows in ${source}.`);
+
   const models = Object.keys(prisma).filter(
     (key) =>
       !key.startsWith("_") &&
@@ -41,4 +45,4 @@ main()
     console.error(error);
     process.exitCode = 1;
   })
-  .finally(() => prisma.$disconnect());
+  .finally(() => disconnect?.());

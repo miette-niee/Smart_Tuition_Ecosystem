@@ -4,18 +4,20 @@ import { useState } from "react";
 import { HelpCircle } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { ProgrammeQuizForm } from "@/components/feature/ProgrammeQuizForm";
-import type { QuizQuestion } from "@/services/quiz";
+import type { CheckedAnswer, UnansweredQuestion } from "@/services/quiz";
 
 export function TakeQuizPanel({
   assessmentId,
   programmeId,
   questions,
+  checkedAnswers,
   randomizeOrder,
   description,
 }: {
   assessmentId: string;
   programmeId: string;
-  questions: QuizQuestion[];
+  questions: UnansweredQuestion[];
+  checkedAnswers: Record<string, CheckedAnswer>;
   randomizeOrder?: boolean;
   description?: string | null;
 }) {
@@ -41,6 +43,7 @@ export function TakeQuizPanel({
       assessmentId={assessmentId}
       programmeId={programmeId}
       questions={questions}
+      checkedAnswers={checkedAnswers}
       randomizeOrder={randomizeOrder}
     />
   );

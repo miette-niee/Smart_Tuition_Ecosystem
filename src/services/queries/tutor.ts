@@ -1390,7 +1390,7 @@ export async function getParticipantsForTutor(
       .map((row) => ({ studentId: row.studentId, name: row.student.user.name, enrolledAt: row.enrolledAt })),
     invited: enrolments
       .filter((row) => row.status === "INVITED")
-      .map((row) => ({ studentId: row.studentId, name: row.student.user.name, invitedAt: row.enrolledAt })),
+      .map((row) => ({ studentId: row.studentId, name: row.student.user.name })),
     eligible: eligible
       .filter((student) => !takenIds.has(student.id))
       .map((student) => ({ studentId: student.id, name: student.user.name })),

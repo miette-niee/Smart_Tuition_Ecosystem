@@ -2,7 +2,7 @@
 
 import { useId } from "react";
 import { cn } from "@/lib/cn";
-import { Field, controlClasses, controlErrorClasses } from "@/components/ui/Field";
+import { Field, controlClasses } from "@/components/ui/Field";
 import { SegmentedToggle, type SegmentedOption } from "@/components/ui/SegmentedToggle";
 import type { InvoiceChargeConfig } from "@/lib/invoice-charges";
 
@@ -20,14 +20,12 @@ export function ChargeAmountInput({
   onModeChange,
   value,
   onChange,
-  error,
   className,
 }: {
   mode: ChargeMode;
   onModeChange: (mode: ChargeMode) => void;
   value: string;
   onChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
-  error?: string;
   className?: string;
 }) {
   const inputId = useId();
@@ -36,14 +34,12 @@ export function ChargeAmountInput({
     <Field
       label="Amount"
       htmlFor={inputId}
-      error={error}
       hint="Wrap it in ( ) to deduct — otherwise it adds to the total."
     >
       <div
         className={cn(
           controlClasses,
           "flex items-stretch gap-1 p-1 focus-within:border-secondary",
-          error && controlErrorClasses,
           className,
         )}
       >
@@ -64,7 +60,6 @@ export function ChargeAmountInput({
             event.currentTarget.value = event.currentTarget.value.replace(NOT_AMOUNT_TEXT, "");
             onChange(event);
           }}
-          aria-invalid={error ? true : undefined}
           className="min-w-0 flex-1 bg-transparent px-2 text-sm text-primary outline-none"
         />
       </div>

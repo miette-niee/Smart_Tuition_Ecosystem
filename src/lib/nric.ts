@@ -1,4 +1,4 @@
-export interface NricFacts {
+interface NricFacts {
   dateOfBirth: string;
   genderCode: "MALE" | "FEMALE";
 }

@@ -119,7 +119,7 @@ export function PingCard({ ping, href }: { ping: ResolvedPing; href?: string }) 
   );
 }
 
-export interface StartableGroupOption {
+interface StartableGroupOption {
   courseOfferingId: string;
   name: string;
   studentCount: number;
@@ -140,13 +140,13 @@ export interface ClassGroupInfo {
   ownedByViewer?: boolean;
 }
 
-export interface GroupCandidateOption {
+interface GroupCandidateOption {
   userId: string;
   name: string;
   standard: string;
 }
 
-export interface CandidateClassOption {
+interface CandidateClassOption {
   courseOfferingId: string;
   name: string;
   students: GroupCandidateOption[];
@@ -178,7 +178,7 @@ const FILE_PREVIEW_COUNT = 3;
 
 const MESSAGE_SEARCH_MIN_LENGTH = 3;
 
-export function highlightMatch(text: string, needle: string): ReactNode[] {
+function highlightMatch(text: string, needle: string): ReactNode[] {
   const query = needle.trim();
   if (!query) return [text];
   const pattern = new RegExp(`(${query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "ig");

@@ -50,6 +50,17 @@ describe("validateReadOnlySql", () => {
     ).toMatch(/could write data/i);
   });
 
+  it("rejects queries that name a secret column, or hide one behind unicode escapes", () => {
+    for (const sql of [
+      'SELECT password_hash AS x FROM "user"',
+      'SELECT "TOTP_SECRET" FROM "user"',
+      "SELECT code_hash FROM user_recovery_code",
+      'SELECT U&"pass\\0077ord_hash" FROM "user"',
+    ]) {
+      expect(validateReadOnlySql(sql)).toMatch(/can't be read here/i);
+    }
+  });
+
   it("rejects write keywords anywhere in the statement", () => {
     expect(validateReadOnlySql("SELECT (INSERT INTO student_profile DEFAULT VALUES)")).toMatch(
       /could write data/i,
@@ -100,6 +111,46 @@ describe("runReadOnlySql", () => {
     expect(result.rows).toHaveLength(500);
     expect(result.rowCount).toBe(600);
     expect(result.truncated).toBe(true);
+  });
+
+  it("redacts secret columns and secret-looking values wherever they appear", async () => {
+    const hash = `$2b$10$${"a".repeat(53)}`;
+    const totp = `${"A".repeat(16)}:${"B".repeat(22)}==:${"C".repeat(43)}=`;
+    db.$executeRawUnsafe.mockResolvedValue(undefined);
+    db.$queryRawUnsafe.mockResolvedValue([
+      {
+        password_hash: "anything",
+        alias: hash,
+        row_text: `(1,a@b.test,${hash},${totp})`,
+        row_json: { name: "Ahmad", totp_secret: "x", nested: [{ code_hash: "y", other: hash }] },
+        bytes: Buffer.from(hash),
+        name: "Ahmad",
+      },
+    ]);
+
+    const [row] = (await runReadOnlySql('SELECT * FROM "user"')).rows;
+
+    expect(JSON.stringify(row)).not.toContain("$2b$");
+    expect(row).toEqual({
+      password_hash: "[redacted]",
+      alias: "[redacted]",
+      row_text: "(1,a@b.test,[redacted],[redacted])",
+      row_json: JSON.stringify({
+        name: "Ahmad",
+        totp_secret: "[redacted]",
+        nested: [{ code_hash: "[redacted]", other: "[redacted]" }],
+      }),
+      bytes: "[redacted]",
+      name: "Ahmad",
+    });
+  });
+
+  it("redacts a hash quoted back in a database error", async () => {
+    const hash = `$2b$10$${"a".repeat(53)}`;
+    db.$executeRawUnsafe.mockResolvedValue(undefined);
+    db.$queryRawUnsafe.mockRejectedValue(new Error(`invalid input syntax for type integer: "${hash}"`));
+
+    await expect(runReadOnlySql("SELECT 1")).rejects.toThrow('integer: "[redacted]"');
   });
 
   it("propagates a genuine database error (e.g. read-only violation) to the caller", async () => {

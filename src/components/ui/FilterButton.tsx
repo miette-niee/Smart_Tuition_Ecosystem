@@ -6,15 +6,9 @@ import { Button } from "@/components/ui/Button";
 export function FilterButton({
   onClick,
   activeCount = 0,
-  label = "Filters",
-  ariaLabel,
-  expanded,
 }: {
   onClick: () => void;
   activeCount?: number;
-  label?: string;
-  ariaLabel?: string;
-  expanded?: boolean;
 }) {
   return (
     <Button
@@ -23,10 +17,8 @@ export function FilterButton({
       size="sm"
       icon={SlidersHorizontal}
       onClick={onClick}
-      aria-label={ariaLabel}
-      aria-expanded={expanded}
     >
-      {label}
+      Filters
       {activeCount > 0 ? ` (${activeCount})` : ""}
     </Button>
   );

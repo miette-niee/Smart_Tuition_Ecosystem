@@ -1,26 +1,28 @@
-import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
-import { monthLabel } from "@/lib/format";
+import { PDFDocument, StandardFonts, rgb, type PDFPage } from "pdf-lib";
+import { formatDateLong, humanise, monthLabel, titleCase } from "@/lib/format";
+import { formatAmount } from "@/lib/numbers";
+import { drawRightAligned } from "./drawRightAligned";
 
-export interface InvoicePdfLine {
+interface InvoicePdfLine {
   description: string;
   quantity: number;
   unitAmount: number;
   lineTotal: number;
 }
 
-export interface InvoicePdfPayment {
+interface InvoicePdfPayment {
   amount: number;
   methodLabel: string;
   reference: string | null;
   receivedOn: Date;
 }
 
-export interface InvoiceCharge {
+interface InvoiceCharge {
   label: string;
   amount: number;
 }
 
-export interface InvoicePdfData {
+interface InvoicePdfData {
   centerName: string;
   centerPhone: string | null;
   centerEmail: string | null;
@@ -54,19 +56,6 @@ const SECONDARY = rgb(0.42, 0.44, 0.49);
 const BORDER = rgb(0.85, 0.86, 0.88);
 const GREEN = rgb(0.09, 0.55, 0.29);
 const SURFACE = rgb(0.96, 0.97, 0.97);
-
-const MONTHS = [
-  "January", "February", "March", "April", "May", "June",
-  "July", "August", "September", "October", "November", "December",
-];
-
-function formatDateLong(date: Date): string {
-  return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
-}
-
-function formatAmount(value: number): string {
-  return value.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
 
 export async function generateInvoicePdf(data: InvoicePdfData): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
@@ -112,7 +101,7 @@ export async function generateInvoicePdf(data: InvoicePdfData): Promise<Uint8Arr
     ["Billing Period", monthLabel(data.period)],
     ["Issued On", formatDateLong(data.issuedOn)],
     ["Due On", formatDateLong(data.dueDate)],
-    ["Status", humaniseStatus(data.status)],
+    ["Status", titleCase(humanise(data.status))],
     ...(data.documentType === "receipt" && data.payments.length > 0
       ? ([["Paid By", data.payments[data.payments.length - 1].methodLabel]] as [string, string][])
       : []),
@@ -245,26 +234,6 @@ function drawLine(page: PDFPage, y: number) {
   page.drawLine({ start: { x: MARGIN, y }, end: { x: PAGE_WIDTH - MARGIN, y }, thickness: 1, color: BORDER });
 }
 
-function drawRightAligned(
-  page: PDFPage,
-  text: string,
-  rightX: number,
-  y: number,
-  size: number,
-  font: PDFFont,
-  color: ReturnType<typeof rgb>,
-) {
-  const width = font.widthOfTextAtSize(text, size);
-  page.drawText(text, { x: rightX - width, y, size, font, color });
-}
-
 function truncate(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
-}
-
-function humaniseStatus(status: string): string {
-  return status
-    .split("_")
-    .map((word) => word.charAt(0) + word.slice(1).toLowerCase())
-    .join(" ");
 }

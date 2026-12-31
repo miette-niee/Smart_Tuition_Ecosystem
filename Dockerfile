@@ -9,6 +9,7 @@ WORKDIR /app
 RUN apk add --no-cache libc6-compat
 COPY package.json package-lock.json ./
 COPY prisma ./prisma
+COPY prisma-control-plane ./prisma-control-plane
 # `npm ci` runs the postinstall (`prisma generate`), so the client is built
 # against the same schema the app is about to be compiled from.
 RUN npm ci
@@ -25,7 +26,31 @@ COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN npm run build
 
+# ------------------------------------------------------------ migrator ----
+# One-off database tasks: `docker build --target migrator`. The scripts need
+# tsx, the Prisma CLI and TypeScript sources, none of which belong in the
+# image that serves requests.
+FROM node:22-alpine AS migrator
+WORKDIR /app
+# bash, pg_dump and psql are for scripts/backup-db.sh and restore-db.sh.
+RUN apk add --no-cache libc6-compat openssl bash postgresql-client
+
+RUN addgroup --system --gid 1001 nodejs \
+ && adduser --system --uid 1001 nextjs
+
+COPY --from=deps /app/node_modules ./node_modules
+COPY package.json tsconfig.json ./
+COPY prisma ./prisma
+COPY prisma-control-plane ./prisma-control-plane
+COPY scripts ./scripts
+COPY src ./src
+
+USER nextjs
+
+CMD ["npx", "tsx", "scripts/migrate-all-branches.ts"]
+
 # ------------------------------------------------------------- runtime ----
+# Last on purpose: a plain `docker build` produces this image.
 FROM node:22-alpine AS runner
 WORKDIR /app
 RUN apk add --no-cache libc6-compat
@@ -43,11 +68,9 @@ COPY --from=builder /app/public ./public
 # The standalone output already contains a minimal node_modules.
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
-# Migrations ship with the image so a release can apply its own schema
-# change (`npx prisma migrate deploy`) as a one-off task before the new
-# revision starts serving.
-COPY --from=builder --chown=nextjs:nodejs /app/prisma ./prisma
+# Prisma loads its query engines at runtime, which file tracing can miss.
 COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
+COPY --from=builder /app/node_modules/.prisma-control-plane ./node_modules/.prisma-control-plane
 COPY --from=builder /app/node_modules/@prisma ./node_modules/@prisma
 
 USER nextjs

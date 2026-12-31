@@ -48,14 +48,14 @@ export interface EmergencyContactDefaults extends Address {
   email: string;
 }
 
-export const BLANK_EMERGENCY_CONTACT: EmergencyContactDefaults = {
+const BLANK_EMERGENCY_CONTACT: EmergencyContactDefaults = {
   ...BLANK_ADDRESS,
   name: "",
   phone: "",
   email: "",
 };
 
-export function EmergencyContactRow({
+function EmergencyContactRow({
   id,
   onRemove,
   removable,
@@ -63,7 +63,7 @@ export function EmergencyContactRow({
   ownerLabel,
   ownerAddress,
   trailingAction,
-  defaults = BLANK_EMERGENCY_CONTACT,
+  defaults,
 }: {
   id: string;
   onRemove: () => void;
@@ -72,7 +72,7 @@ export function EmergencyContactRow({
   ownerLabel: string;
   ownerAddress: Address;
   trailingAction?: React.ReactNode;
-  defaults?: EmergencyContactDefaults;
+  defaults: EmergencyContactDefaults;
 }) {
   const [sameAddress, setSameAddress] = useState(false);
   const [ownAddress, setOwnAddress] = useState<Address>({
@@ -119,6 +119,7 @@ export function EmergencyContactRow({
         label="Email"
         name={`emergencyContactEmail-${id}`}
         type="email"
+        defaultValue={defaults.email}
         required
         error={fieldErrors?.[`emergencyContactEmail-${id}`]}
       />

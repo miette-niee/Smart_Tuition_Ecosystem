@@ -38,8 +38,10 @@ function seatTone(occupied: number, capacity: number): "success" | "warning" | "
 
 export default async function DriverDashboard() {
   const user = await requireRole(Role.DRIVER);
-  const notices = await listAnnouncementsFor(user.role, user.id);
-  const driver = await getDriver(user.id);
+  const [notices, driver] = await Promise.all([
+    listAnnouncementsFor(user.role, user.id),
+    getDriver(user.id),
+  ]);
   const [routes, todayAttendance, vehicle, insights] = await Promise.all([
     getDriverRoutes(driver.id),
     getTodayStaffAttendance(user.id),
@@ -127,7 +129,14 @@ export default async function DriverDashboard() {
         description="Your routes for today, and how the month is going."
         action={
           <div className="flex flex-wrap items-center gap-2">
-            <StaffClockButton today={todayAttendance} />
+            <StaffClockButton
+              today={
+                todayAttendance && {
+                  clockInAt: todayAttendance.clockInAt,
+                  clockOutAt: todayAttendance.clockOutAt,
+                }
+              }
+            />
             <Link href="/driver/duty">
               <Button variant={driver.onDuty ? "secondary" : "primary"}>
                 {driver.onDuty ? "Manage duty" : "Go on duty"}

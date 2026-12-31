@@ -1,11 +1,7 @@
 import { ApprovalKind, AttachmentOwner } from "@prisma/client";
 import { prisma } from "@/models/db/prisma";
 import { attachmentsByOwner } from "@/services/files/attachments";
-
-function safeNumber(value: unknown): number {
-  const num = Number(value);
-  return Number.isFinite(num) ? num : 0;
-}
+import { safeNumber } from "@/lib/numbers";
 
 const detailSelect = {
   approvalRequestId: true,

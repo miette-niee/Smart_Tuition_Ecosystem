@@ -2,7 +2,7 @@
 
 This documents the actual conventions in this codebase — every rule below is backed by real code, not aspiration. When adding a new page or component, check here first before inventing a new pattern.
 
-## 1. Design tokens (`app/globals.css`)
+## 1. Design tokens (`src/app/globals.css`)
 
 All colour/radius/font values come from the `@theme` block. **Never write a raw hex value in a component.**
 
@@ -42,8 +42,8 @@ Other base rules (`@layer base` in `globals.css`):
 - Subject cards carry the subject's `SubjectBackdrop` pattern and a `border-secondary/40` footer divider.
 - Table headers stick to the top of their table while its rows scroll; a long table scrolls inside its bordered box, capped near the viewport height.
 - Raised hover: buttons (except ghost) and clickable cards lift with `hover:-translate-y-0.5 hover:shadow-pop`, a soft shadow cast toward the bottom right. Never `hover:shadow-sm`.
-- Every button icon gets its own hover motion through `iconMotion` (`components/ui/iconMotion.ts`, shared with the sidebar): `Button` sets `data-motion`, and `globals.css` holds one bespoke animation per icon meaning, disabled under reduced motion. A new button icon needs its own entry.
-- Every dropdown uses `Select` (`components/ui/Select.tsx`); no native `<select>`.
+- Every button icon gets its own hover motion through `iconMotion` (`src/components/ui/iconMotion.ts`, shared with the sidebar): `Button` sets `data-motion`, and `globals.css` holds one bespoke animation per icon meaning, disabled under reduced motion. A new button icon needs its own entry.
+- Every dropdown uses `Select` (`src/components/ui/Select.tsx`); no native `<select>`.
 - Body text is `14px` / `line-height: 1.5`; headings are `font-weight: 600` (600 is reserved for headings only).
 - Focus ring is `2px solid var(--color-action)` on every interactive element.
 - Number/date/time inputs have their native browser spinner stripped everywhere.
@@ -51,7 +51,7 @@ Other base rules (`@layer base` in `globals.css`):
 
 **Status colours (`success`/`warning`/`error`) are for semantic state only** — attendance, payment, MC decisions. Never decorative.
 
-## 2. Component inventory (`components/ui/`)
+## 2. Component inventory (`src/components/ui/`)
 
 Reuse these before building anything new.
 
@@ -69,7 +69,7 @@ Reuse these before building anything new.
 | `Input` / `Textarea` / `DatePicker` | Form fields | Built on `Field`'s shared label/error/hint wrapper and `controlClasses`. `DatePicker` deliberately uses the native `<input type="date"|"time">` for accessibility. |
 | `Field` | Shared label+error+hint chrome | `readOnlyClasses` is applied only by `Input`, never baked into the shared `controlClasses` — native `<select>` has no `readonly` and CSS `:read-only` matches it unconditionally, which once greyed out every dropdown app-wide. |
 | `Modal` | Dialog | Focus trap, Escape-to-close, scroll lock, restores focus on close. One of the only two places a shadow is allowed (`shadow-[0_1px_3px_rgba(0,0,0,0.06)]`, near-invisible). `centerTitle` centers the title/description and moves the close (X) to absolute top-right for plain confirm dialogs. |
-| `AuthCard` (`app/(auth)/AuthCard.tsx`) | Card wrapping most `(auth)` route content | The other place the Modal shadow value is allowed — needed to lift register/MFA/change-password content off the animated `AuroraBackground` behind it. Login intentionally floats directly on the background instead. |
+| `AuthCard` (`src/app/(auth)/AuthCard.tsx`) | Card wrapping most `(auth)` route content | The other place the Modal shadow value is allowed — needed to lift register/MFA/change-password content off the animated `AuroraBackground` behind it. Login intentionally floats directly on the background instead. |
 | `EmptyState` / `ErrorState` | Nothing-here / something-broke states | Short message + at most one primary action, no decoration. |
 | `FullPageStatus` | Full-viewport fallback (404, crash boundary) | Owns the page's one `<main>` landmark. |
 | `Skeleton` / `TableSkeleton` / `CardListSkeleton` / `StatGridSkeleton` | Loading placeholders | Shape-matched to the content. **Never a spinner for a list** — skeletons only. |
@@ -109,7 +109,7 @@ Helpers in `Chart.tsx` to reuse instead of picking colors by hand:
 - `scoreTone(percent)` — ≥75/≥50 pass-line bands.
 - `BarChart`'s `band` prop colors each bar by relative height where "bigger is better"; leave it off when the series is a composition and color would wrongly imply a judgement (e.g. a breakdown by category).
 
-## 6. Formatting helpers (`lib/format.ts`)
+## 6. Formatting helpers (`src/lib/format.ts`)
 
 Use these instead of re-deriving date/time/number strings:
 
@@ -125,7 +125,7 @@ Use these instead of re-deriving date/time/number strings:
 
 - **Comment/reply composers** (`CommentComposer`, `HomeworkCommentComposer`, `QuizCommentComposer`) are one template reused per feature: emoji picker + file attach + send button live inside the field itself, no placeholder ghost text, Submit is disabled until there's something to send. When adding a new comment surface, clone the existing composer closest to it rather than redesigning from scratch.
 - **Hover states for multi-choice status buttons** (e.g. attendance Present/Absent/Late/Leave) preview their own eventual selected tone on hover — a `Record<Status, string>` map of `hover:border-{tone}/40 hover:bg-{tone}-surface hover:text-{tone}`, not a generic grey hover.
-- **`cn()`** (`lib/cn.ts`, `clsx` + `tailwind-merge`) — always compose classNames through it so a caller's override wins over a component's own default utility classes, instead of fighting Tailwind specificity.
+- **`cn()`** (`src/lib/cn.ts`, `clsx` + `tailwind-merge`) — always compose classNames through it so a caller's override wins over a component's own default utility classes, instead of fighting Tailwind specificity.
 - **Back navigation**: plain `← Back to X` link one level up; `Breadcrumbs` only past two levels of nesting (see §2).
 
 ## 8. Responsive contract

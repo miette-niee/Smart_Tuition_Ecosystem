@@ -129,7 +129,6 @@ export interface LiveQuizSessionState {
     totalScore: number;
     rank: number | null;
   } | null;
-  isHost: boolean;
 }
 
 type QuestionStats = NonNullable<LiveQuizSessionState["questionStats"]>;
@@ -459,6 +458,5 @@ export async function getLiveQuizSessionState(
         : null,
     questionStats,
     self,
-    isHost,
   };
 }

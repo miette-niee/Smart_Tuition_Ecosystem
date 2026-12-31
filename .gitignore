@@ -54,3 +54,6 @@ next-env.d.ts
 # connection strings here. Never committed; production uses
 # TENANCY_SECRET_SOURCE=aws (Secrets Manager) instead.
 /.tenancy/
+
+# Full database dumps from npm run db:backup. Never committed.
+/backups/

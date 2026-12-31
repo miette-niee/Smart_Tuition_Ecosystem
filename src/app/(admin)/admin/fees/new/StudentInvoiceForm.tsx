@@ -27,7 +27,7 @@ import { ChargeAmountInput } from "@/components/feature/ChargeAmountInput";
 import { parseChargeAmountText, type InvoiceChargeConfig } from "@/lib/invoice-charges";
 import { useActionResult } from "@/lib/useActionResult";
 
-export interface BillableStudent {
+interface BillableStudent {
   id: string;
   name: string;
   levelCode: string;

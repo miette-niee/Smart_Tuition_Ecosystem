@@ -34,6 +34,12 @@ const WRITE_KEYWORDS = [
 ];
 const WRITE_KEYWORD_PATTERN = new RegExp(`\\b(${WRITE_KEYWORDS.join("|")})\\b`, "i");
 
+const SECRET_COLUMN_PATTERN = /password_hash|totp_secret|code_hash/i;
+const ESCAPED_IDENTIFIER_PATTERN = /\bu&["']/i;
+const SECRET_VALUE_PATTERN =
+  /\$2[abxy]?\$\d{2}\$[./A-Za-z0-9]{53}|[A-Za-z0-9+/]{16}:[A-Za-z0-9+/]{22}==:[A-Za-z0-9+/]+={0,2}/g;
+const REDACTED = "[redacted]";
+
 export function validateReadOnlySql(sql: string): string | null {
   const trimmed = sql.trim();
   if (!trimmed) return "Enter a query first.";
@@ -49,6 +55,10 @@ export function validateReadOnlySql(sql: string): string | null {
 
   if (WRITE_KEYWORD_PATTERN.test(withoutTrailing)) {
     return "That looks like it could write data — only reads are allowed here.";
+  }
+
+  if (SECRET_COLUMN_PATTERN.test(withoutTrailing) || ESCAPED_IDENTIFIER_PATTERN.test(withoutTrailing)) {
+    return "Password and authenticator secrets can't be read here.";
   }
 
   return null;
@@ -86,6 +96,9 @@ export async function runReadOnlySql(sql: string): Promise<SqlRunResult> {
         truncated: rows.length > MAX_ROWS,
       };
     }
+    if (error instanceof Error && redactSecretValues(error.message) !== error.message) {
+      throw new Error(redactSecretValues(error.message));
+    }
     throw error;
   }
   throw new Error("Query did not run.");
@@ -93,15 +106,27 @@ export async function runReadOnlySql(sql: string): Promise<SqlRunResult> {
 
 function serializeRow(row: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(
-    Object.entries(row).map(([key, value]) => [key, serializeValue(value)]),
+    Object.entries(row).map(([key, value]) => [key, redactSecretKeys(key, serializeValue(value))]),
   );
+}
+
+function redactSecretKeys(key: string, value: unknown): unknown {
+  return SECRET_COLUMN_PATTERN.test(key) ? REDACTED : value;
+}
+
+function redactSecretValues(text: string): string {
+  return text.replace(SECRET_VALUE_PATTERN, REDACTED);
 }
 
 function serializeValue(value: unknown): string | number | boolean | null {
   if (value === null || value === undefined) return null;
   if (typeof value === "bigint") return value.toString();
   if (value instanceof Date) return value.toISOString();
-  if (Buffer.isBuffer(value)) return value.toString("hex");
-  if (typeof value === "object") return JSON.stringify(value);
-  return value as string | number | boolean;
+  if (Buffer.isBuffer(value)) {
+    const text = value.toString("latin1");
+    return redactSecretValues(text) === text ? value.toString("hex") : REDACTED;
+  }
+  if (typeof value === "object") return redactSecretValues(JSON.stringify(value, redactSecretKeys));
+  if (typeof value === "string") return redactSecretValues(value);
+  return value as number | boolean;
 }

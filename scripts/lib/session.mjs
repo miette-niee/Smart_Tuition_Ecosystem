@@ -13,7 +13,7 @@ export class NotSignedInError extends Error {
   }
 }
 
-export async function loginPageMessage(page) {
+async function loginPageMessage(page) {
   const alert = page.locator('[role="alert"]').first();
   const text = await alert.innerText({ timeout: 2000 }).catch(() => "");
   return text.replace(/\s+/g, " ").trim();

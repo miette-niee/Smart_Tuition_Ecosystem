@@ -15,6 +15,64 @@ export interface QuizQuestion {
   required?: boolean;
 }
 
+export type QuizAnswer = number | number[] | string;
+
+export type UnansweredQuestion = Pick<QuizQuestion, "id" | "type" | "prompt" | "imageUrl" | "options">;
+
+export interface CheckedAnswer {
+  selected: number[];
+  correctIndices: number[];
+}
+
+export function withoutAnswers({ id, type, prompt, imageUrl, options }: QuizQuestion): UnansweredQuestion {
+  return { id, type, prompt, imageUrl, options };
+}
+
+export function parseQuizAnswer(question: QuizQuestion, values: string[]): QuizAnswer | null {
+  const filled = values.map((value) => value.trim()).filter(Boolean);
+  if (filled.length === 0) return null;
+  if (question.type === "TEXT" || question.type === "TEXTAREA") return filled[0];
+
+  const numbers = filled.map(Number);
+  if (question.type === "NUMBER") return Number.isFinite(numbers[0]) ? numbers[0] : null;
+
+  const optionCount = question.options?.length ?? 0;
+  if (numbers.some((index) => !Number.isInteger(index) || index < 0 || index >= optionCount)) return null;
+  return question.type === "MULTISELECT" ? [...new Set(numbers)].sort((a, b) => a - b) : numbers[0];
+}
+
+export function isCorrectAnswer(question: QuizQuestion, answer: QuizAnswer): boolean {
+  switch (question.type) {
+    case "SINGLE":
+      return answer === question.correctIndex;
+    case "MULTISELECT": {
+      const correct = [...(question.correctIndices ?? [])].sort((a, b) => a - b);
+      return Array.isArray(answer) && answer.length === correct.length && answer.every((v, i) => v === correct[i]);
+    }
+    case "NUMBER":
+      return answer === question.correctValue;
+    case "TEXT":
+      return (
+        isAutoGradable(question) &&
+        String(answer).trim().toLowerCase() === question.correctAnswer!.trim().toLowerCase()
+      );
+    case "TEXTAREA":
+      return false;
+  }
+}
+
+export function checkedAnswer(question: QuizQuestion, answer: QuizAnswer): CheckedAnswer {
+  return {
+    selected: [answer].flat().filter((value) => typeof value === "number"),
+    correctIndices:
+      question.type === "MULTISELECT"
+        ? (question.correctIndices ?? [])
+        : question.correctIndex !== undefined
+          ? [question.correctIndex]
+          : [],
+  };
+}
+
 export function isRequired(question: QuizQuestion): boolean {
   return question.required !== false;
 }

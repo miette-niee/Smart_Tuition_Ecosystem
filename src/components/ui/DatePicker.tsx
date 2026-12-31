@@ -13,7 +13,7 @@ import { FLOATING_LAYER, useFloatingPosition } from "./useFloatingPosition";
 const CALENDAR_HEIGHT = 360;
 const CALENDAR_WIDTH = 288;
 
-export interface DatePickerProps {
+interface DatePickerProps {
   label?: React.ReactNode;
   error?: string;
   hint?: string;

@@ -20,16 +20,16 @@ import {
   gradeSubmissionSchema,
   homeworkSchema,
   quizSchema,
-  testResultReviewSchema,
+  requestReviewSchema,
   testResultSchema,
 } from "@/models/validation/schemas";
 import {
-  checkHomeworkMaterialUpload,
   checkHomeworkUpload,
   checkPostAttachment,
   checkTestResultUpload,
 } from "@/lib/uploads";
 import { formatDate } from "@/lib/format";
+import { toUtcDate } from "@/lib/dateTime";
 import {
   courseMaterialAdded,
   feedbackLeft,
@@ -48,10 +48,6 @@ import { isAutoGradable, isRequired, type QuizQuestion } from "@/services/quiz";
 import { assertNotMuted } from "@/services/moderation/mutes";
 import { moderateStudentText } from "@/services/moderation/profanity";
 import { parseOptionalDateTime } from "@/lib/format";
-
-function toUtcDate(value: string): Date {
-  return new Date(`${value}T00:00:00.000Z`);
-}
 
 const LOW_SCORE_PERCENT = 50;
 
@@ -134,7 +130,7 @@ export async function createHomework(
       });
     }
     for (const file of materialFiles) {
-      const problem = await checkHomeworkMaterialUpload(file);
+      const problem = await checkHomeworkUpload(file);
       if (problem) return fail(problem, { materials: problem });
     }
 
@@ -227,7 +223,7 @@ export async function updateHomework(
       });
     }
     for (const file of materialFiles) {
-      const problem = await checkHomeworkMaterialUpload(file);
+      const problem = await checkHomeworkUpload(file);
       if (problem) return fail(problem, { materials: problem });
     }
 
@@ -1346,7 +1342,7 @@ export async function reviewSchoolTestResult(
   return guarded(async () => {
     const user = await requireRoleForAction(Role.TUTOR, Role.ADMIN, Role.SYSTEM_ADMIN);
 
-    const parsed = testResultReviewSchema.safeParse({
+    const parsed = requestReviewSchema.safeParse({
       id: formData.get("id"),
       decision: formData.get("decision"),
       reviewNote: formData.get("reviewNote") ?? undefined,
@@ -1420,7 +1416,7 @@ export async function addCourseMaterial(
     }
     if (files.length > 0) {
       for (const file of files) {
-        const problem = await checkHomeworkMaterialUpload(file);
+        const problem = await checkHomeworkUpload(file);
         if (problem) return fail(problem, { file: problem });
       }
     } else if (!/^https?:\/\//.test(fileUrl)) {

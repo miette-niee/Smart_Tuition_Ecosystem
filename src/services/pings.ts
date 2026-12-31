@@ -5,7 +5,7 @@ export type PingableKind = Extract<
   "LEAVE" | "CLASS_CHANGE" | "REPLACEMENT_CLASS" | "SESSION_REPLACEMENT"
 >;
 
-export const PING_ADMIN_PATH: Record<PingableKind, string> = {
+const PING_ADMIN_PATH: Record<PingableKind, string> = {
   LEAVE: "/admin/mc",
   CLASS_CHANGE: "/admin/class-changes",
   REPLACEMENT_CLASS: "/admin/replacements",

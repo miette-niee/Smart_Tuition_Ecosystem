@@ -1,8 +1,9 @@
 import PizZip from "pizzip";
 import Docxtemplater from "docxtemplater";
-import { monthLabel } from "@/lib/format";
+import { formatDateLong, humanise, monthLabel } from "@/lib/format";
+import { formatAmount } from "@/lib/numbers";
 
-export interface PayslipTemplateData {
+interface PayslipTemplateData {
   tuition_centre_name: string;
   center_phone: string;
   center_email: string;
@@ -71,18 +72,6 @@ export function fillPayslipTemplate(templateBytes: Buffer, data: PayslipTemplate
   return doc.getZip().generate({ type: "nodebuffer" });
 }
 
-function formatDateLong(date: Date): string {
-  return date.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
-}
-
-function formatAmount(value: number): string {
-  return value.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
-
-function humaniseStatus(status: string): string {
-  return status.charAt(0) + status.slice(1).toLowerCase();
-}
-
 export function buildPayslipTemplateData(input: {
   centerName: string;
   centerPhone: string | null;
@@ -133,7 +122,7 @@ export function buildPayslipTemplateData(input: {
     period_label: monthLabel(input.period),
     period_range: input.periodRange,
     issued_on: formatDateLong(input.generatedOn),
-    status: humaniseStatus(input.status),
+    status: humanise(input.status),
     paid_on: input.paidAt ? formatDateLong(input.paidAt) : "",
     days_attended: String(input.daysAttended),
     working_days: String(input.workingDays),

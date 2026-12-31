@@ -1,12 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
 import { LogOut, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import type { Role } from "@prisma/client";
 import { cn } from "@/lib/cn";
-import { signOutAction } from "@/services/actions/auth";
+import { PrefetchLink } from "@/components/ui/PrefetchLink";
 import { NAV_ACTIVE_ALIASES, visibleNavItems } from "./nav";
 import { iconMotion } from "@/components/ui/iconMotion";
 import { SIDEBAR_COOKIE } from "./sidebarState";
@@ -135,7 +134,7 @@ export function Sidebar({
             const Icon = item.icon;
             return (
               <li key={item.href}>
-                <Link
+                <PrefetchLink
                   href={item.href}
                   title={labelsShown ? undefined : item.label}
                   aria-current={active ? "page" : undefined}
@@ -161,14 +160,14 @@ export function Sidebar({
                       </span>
                     )}
                   </span>
-                </Link>
+                </PrefetchLink>
               </li>
             );
           })}
         </ul>
 
         <div className="border-t border-border p-2">
-          <form action={signOutAction}>
+          <form action="/api/auth/sign-out" method="post">
             <button
               type="submit"
               title={labelsShown ? undefined : "Sign out"}

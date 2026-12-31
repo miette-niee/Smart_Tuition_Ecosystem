@@ -36,10 +36,12 @@ export default async function ParentDashboard({
   searchParams: Promise<{ child?: string }>;
 }) {
   const user = await requireRole(Role.PARENT);
-  const notices = await listAnnouncementsFor(user.role, user.id);
-  const hiddenSections = await getHiddenSections(Role.PARENT);
   const { child } = await searchParams;
-  const { children, selected } = await resolveSelectedChild(user.id, child);
+  const [notices, hiddenSections, { children, selected }] = await Promise.all([
+    listAnnouncementsFor(user.role, user.id),
+    getHiddenSections(Role.PARENT),
+    resolveSelectedChild(user.id, child),
+  ]);
 
   if (!selected) {
     return (

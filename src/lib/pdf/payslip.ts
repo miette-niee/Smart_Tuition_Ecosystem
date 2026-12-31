@@ -1,7 +1,10 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import QRCode from "qrcode";
+import { formatDateLong } from "@/lib/format";
+import { formatAmount } from "@/lib/numbers";
+import { drawRightAligned } from "./drawRightAligned";
 
-export interface PayslipPdfData {
+interface PayslipPdfData {
   centerName: string;
   centerPhone: string | null;
   centerEmail: string | null;
@@ -53,34 +56,8 @@ const SURFACE = rgb(0.96, 0.97, 0.97);
 const BANNER_TEXT = rgb(0.98, 0.98, 0.99);
 const BANNER_SUBTEXT = rgb(0.78, 0.79, 0.83);
 
-const MONTHS = [
-  "January", "February", "March", "April", "May", "June",
-  "July", "August", "September", "October", "November", "December",
-];
-
-function formatDateLong(date: Date): string {
-  return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
-}
-
-function formatAmount(value: number): string {
-  return value.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
-
 function drawLine(page: PDFPage, y: number, color = BORDER) {
   page.drawLine({ start: { x: MARGIN, y }, end: { x: PAGE_WIDTH - MARGIN, y }, thickness: 1, color });
-}
-
-function drawRightAligned(
-  page: PDFPage,
-  text: string,
-  rightX: number,
-  y: number,
-  size: number,
-  font: PDFFont,
-  color: ReturnType<typeof rgb>,
-) {
-  const width = font.widthOfTextAtSize(text, size);
-  page.drawText(text, { x: rightX - width, y, size, font, color });
 }
 
 function wrapText(text: string, maxWidth: number, size: number, font: PDFFont): string[] {

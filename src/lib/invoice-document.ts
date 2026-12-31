@@ -131,6 +131,7 @@ export async function renderInvoiceDocument({
           headers: {
             "Content-Type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             "Content-Disposition": `attachment; filename="${filename}"`,
+            "Cache-Control": "private, no-store",
           },
         });
       } catch (error) {
@@ -147,6 +148,7 @@ export async function renderInvoiceDocument({
     headers: {
       "Content-Type": "application/pdf",
       "Content-Disposition": `attachment; filename="${filename}"`,
+      "Cache-Control": "private, no-store",
     },
   });
 }

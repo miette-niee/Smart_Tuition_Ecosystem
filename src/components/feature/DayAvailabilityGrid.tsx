@@ -57,7 +57,7 @@ const LEGEND = (
   </div>
 );
 
-export interface DayAvailabilityGridProps {
+interface DayAvailabilityGridProps {
   rooms: { name: string; capacity: number }[];
   sessions: DateSession[];
   durationMinutes: number;

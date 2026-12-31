@@ -3,12 +3,8 @@ import { prisma } from "@/models/db/prisma";
 import { computeStatutoryContributions } from "@/services/payroll/statutory";
 import { computeOvertimePay, getOvertimeRateSettings, overtimeMinutesForDay } from "@/services/payroll/overtime";
 import { formatDateLong } from "@/lib/format";
+import { safeNumber } from "@/lib/numbers";
 import { startOfToday } from "./common";
-
-function safeNumber(value: unknown): number {
-  const num = Number(value);
-  return Number.isFinite(num) ? num : 0;
-}
 
 export const WORKING_DAYS_PER_MONTH = 26;
 
@@ -66,7 +62,7 @@ const PAYROLL_COMPONENT_DEFS = [
   },
 ] as const;
 
-export type PayrollComponentCode = (typeof PAYROLL_COMPONENT_DEFS)[number]["code"];
+type PayrollComponentCode = (typeof PAYROLL_COMPONENT_DEFS)[number]["code"];
 
 export async function resolvePayrollComponentIds(): Promise<Record<PayrollComponentCode, string>> {
   const entries = await Promise.all(
@@ -88,7 +84,7 @@ export async function resolvePayrollComponentIds(): Promise<Record<PayrollCompon
   return Object.fromEntries(entries) as Record<PayrollComponentCode, string>;
 }
 
-export interface PayslipLineInput {
+interface PayslipLineInput {
   code: PayrollComponentCode;
   amount: number;
   note?: string | null;

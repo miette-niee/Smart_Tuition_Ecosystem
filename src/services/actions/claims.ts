@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { ApprovalKind, AttachmentOwner, Role } from "@prisma/client";
 import { prisma } from "@/models/db/prisma";
 import { requireRoleForAction } from "@/middleware/auth/guards";
-import { claimSchema, claimReviewSchema } from "@/models/validation/schemas";
+import { claimSchema, requestReviewSchema } from "@/models/validation/schemas";
 import { checkClaimUpload } from "@/lib/uploads";
 import { attachFile } from "@/services/files/attachments";
 import { MAX_ATTACHMENTS } from "@/lib/attachment-limits";
@@ -117,7 +117,7 @@ export async function reviewClaim(
   return guarded(async () => {
     const reviewer = await requireRoleForAction(Role.ADMIN, Role.SYSTEM_ADMIN);
 
-    const parsed = claimReviewSchema.safeParse({
+    const parsed = requestReviewSchema.safeParse({
       id: formData.get("id"),
       decision: formData.get("decision"),
       reviewNote: formData.get("reviewNote") || undefined,

@@ -35,13 +35,6 @@ function extractSql(text: string): string {
   return body.replace(/;+\s*$/, "").trim();
 }
 
-/**
- * One-shot text-to-SQL for the `@aihelp` prefix in the SQL Terminal's query
- * box — deliberately not the multi-turn askAdminAssistant loop, since the
- * result needs to land in the same results table a manual query produces,
- * not a chat reply. Runs the generated SQL through the exact same
- * validate/guard/strip pipeline runToolQuery uses in adminAssistant.ts.
- */
 export async function runAiSqlHelp(
   admin: SessionUser,
   question: string,

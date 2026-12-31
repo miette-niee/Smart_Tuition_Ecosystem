@@ -11,7 +11,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { InvoiceBreakdown } from "@/components/feature/InvoiceBreakdown";
 import { formatDate, formatMoney, humanise, invoiceTone, monthLabel } from "@/lib/format";
 
-export interface ParentInvoiceRow {
+interface ParentInvoiceRow {
   id: string;
   period: string;
   total: number;

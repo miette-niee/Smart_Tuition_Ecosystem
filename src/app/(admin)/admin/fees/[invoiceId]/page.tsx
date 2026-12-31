@@ -19,7 +19,7 @@ import { ContactLines } from "@/components/feature/ContactLines";
 import {
   DAY_NAMES,
   formatAddress,
-  formatDateNumeric,
+  formatDate,
   formatMoney,
   formatTime12h,
   formatTimeRange,
@@ -83,7 +83,7 @@ export default async function InvoiceDetailPage({
             </span>
             <span className={cn("inline-flex items-center gap-1.5", dueTextClass)}>
               <Calendar className="h-3.5 w-3.5 shrink-0" aria-hidden />
-              Due {formatDateNumeric(invoice.dueDate)}
+              Due {formatDate(invoice.dueDate)}
             </span>
             <span className="inline-flex items-center gap-1.5">
               <GraduationCap className="h-3.5 w-3.5 shrink-0" aria-hidden />
@@ -112,7 +112,7 @@ export default async function InvoiceDetailPage({
           insight={
             <span className={cn("inline-flex items-center gap-1", dueTextClass)}>
               <Calendar className="h-3.5 w-3.5 shrink-0" aria-hidden />
-              Due {formatDateNumeric(invoice.dueDate)}
+              Due {formatDate(invoice.dueDate)}
             </span>
           }
         />
@@ -269,7 +269,7 @@ export default async function InvoiceDetailPage({
                         </p>
                         <p className="mt-0.5 flex items-center gap-1 text-xs text-secondary">
                           <Calendar className="h-3.5 w-3.5 shrink-0" aria-hidden />
-                          {formatDateNumeric(payment.receivedOn)}
+                          {formatDate(payment.receivedOn)}
                           {payment.reference ? ` · ${payment.reference}` : ""}
                           {payment.note ? ` · ${payment.note}` : ""}
                         </p>
@@ -349,7 +349,7 @@ export default async function InvoiceDetailPage({
                         {index + 1}
                       </span>
                       <span className="text-sm text-secondary">
-                        {formatDateNumeric(log.remindedAt)} {formatTime12h(log.remindedAt)}
+                        {formatDate(log.remindedAt)} {formatTime12h(log.remindedAt)}
                       </span>
                     </li>
                   ))}

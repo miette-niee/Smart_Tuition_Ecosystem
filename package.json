@@ -24,8 +24,8 @@
     "db:seed": "prisma db seed",
     "db:seed:programmes": "tsx prisma/seed-programmes.ts",
     "db:studio": "prisma studio",
-    "db:backup": "./scripts/backup-db.sh",
-    "db:restore": "./scripts/restore-db.sh",
+    "db:backup": "bash scripts/backup-db.sh",
+    "db:restore": "bash scripts/restore-db.sh",
     "ios:sync": "cap sync ios",
     "ios:open": "cap open ios",
     "pii:sweep": "node scripts/pii-sweep.mjs",
@@ -36,22 +36,23 @@
   },
   "overrides": {
     "deepmerge-ts": "^8.0.1",
-    "@xmldom/xmldom": "^0.9.12"
+    "@xmldom/xmldom": "^0.9.12",
+    "effect": "^3.22.6",
+    "cross-spawn": "^7.1.2"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.120.0",
     "@aws-sdk/client-s3": "^3.1116.0",
     "@aws-sdk/client-secrets-manager": "^3.1120.0",
-    "@capacitor/core": "^8.5.1",
+    "@capacitor/core": "^8.7.2",
     "@prisma/client": "^6.19.3",
     "bcryptjs": "^3.0.3",
     "clsx": "^2.1.1",
     "docx-preview": "^0.4.0",
     "docxtemplater": "^3.69.3",
-    "exceljs": "^4.4.0",
     "file-type": "^22.0.2",
     "lucide-react": "^1.28.0",
-    "next": "^16.3.4",
+    "next": "^16.4.6",
     "next-auth": "^5.0.0-beta.32",
     "otpauth": "^9.5.1",
     "pdf-lib": "^1.17.1",
@@ -63,27 +64,26 @@
     "react-markdown": "^10.1.0",
     "remark-gfm": "^4.0.1",
     "tailwind-merge": "^3.6.0",
-    "xlsx": "^0.18.5",
-    "zod": "^4.4.3"
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
+    "zod": "^4.6.6"
   },
   "devDependencies": {
-    "@capacitor/cli": "^8.5.1",
-    "@capacitor/ios": "^8.5.1",
+    "@capacitor/cli": "^8.7.2",
+    "@capacitor/ios": "^8.7.2",
     "@tailwindcss/postcss": "^4",
-    "@types/bcryptjs": "^2.4.6",
     "@types/node": "^20",
     "@types/pg": "^8.23.1",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.3.1",
-    "node-html-parser": "^9.0.1",
+    "eslint-config-next": "16.4.6",
+    "node-html-parser": "^9.1.0",
     "playwright": "^1.56.1",
     "prisma": "^6.19.3",
     "tailwindcss": "^4",
     "tsx": "^4.23.1",
     "typescript": "^5",
-    "vitest": "^4.1.10"
+    "vitest": "^4.1.12"
   }
 }

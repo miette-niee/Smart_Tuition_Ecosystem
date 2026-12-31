@@ -16,9 +16,6 @@ function cellText(value: unknown): string {
   return value === null || value === undefined ? "" : String(value);
 }
 
-/** The query-results grid — reuses the app's shared Table (search, sortable
- * headers, 15-per-page pagination) rather than a bespoke hand-rolled
- * <table>, so it looks and behaves like every other list in the app. */
 export function QueryResultsTable({
   columns,
   rows,

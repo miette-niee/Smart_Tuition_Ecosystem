@@ -1,7 +1,9 @@
-import { AttachmentOwner, CommentOwner, PinOwner, PrismaClient, ReactionOwner } from "@prisma/client";
+import { branchArg, requireBranch } from "./lib/branchDatabase";
+import { AttachmentOwner, CommentOwner, PinOwner, type PrismaClient, ReactionOwner } from "@prisma/client";
 import { deleteObject } from "../src/lib/storage";
+import { setScriptBranchContext } from "../src/lib/tenancy/context";
 
-const prisma = new PrismaClient();
+let prisma: PrismaClient;
 
 const args = process.argv.slice(2);
 const execute = args.includes("--execute");
@@ -143,6 +145,15 @@ async function purgeHomeworkQuizSubmissions(cutoff: Date) {
 }
 
 async function main() {
+  const connection = await requireBranch(branchArg());
+  prisma = connection.prisma;
+  setScriptBranchContext({
+    branchId: connection.branch.id,
+    centreId: connection.branch.centreId,
+    client: prisma,
+  });
+
+  console.log(`Target: ${connection.source}.`);
   console.log(execute ? "Running purge (DELETING rows + S3 objects)…" : "Dry run — no rows or files will be deleted (pass --execute to apply).");
 
   await purgeChat(daysAgo(365 * 2));
@@ -167,4 +178,4 @@ main()
     console.error(error);
     process.exitCode = 1;
   })
-  .finally(() => prisma.$disconnect());
+  .finally(() => prisma?.$disconnect());

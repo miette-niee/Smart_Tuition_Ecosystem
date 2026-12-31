@@ -381,7 +381,6 @@ export function CreateUserForm({
 
   const [employmentType, setEmploymentType] = useState("PART_TIME");
 
-
   const account: FormStep = {
     id: "account",
     title: "Account",

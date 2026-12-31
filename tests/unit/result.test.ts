@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Prisma } from "@prisma/client";
 import { createPrismaMock, asMock } from "../helpers/prismaMock";
 
 vi.mock("@/models/db/prisma", () => ({ prisma: createPrismaMock() }));
@@ -45,5 +46,24 @@ describe("guarded", () => {
 
     expect(result.ok).toBe(false);
     expect(db.errorLog.create).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["Enrolment", /already enrolled/i, 0],
+    ["Room", /could not save/i, 1],
+  ])("explains a duplicate %s blocked by the database", async (modelName, message, logged) => {
+    db.errorLog.create.mockResolvedValue({});
+
+    const result = await guarded(async () => {
+      throw new Prisma.PrismaClientKnownRequestError("Unique constraint failed", {
+        code: "P2002",
+        clientVersion: "test",
+        meta: { modelName },
+      });
+    });
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toMatch(message);
+    expect(db.errorLog.create).toHaveBeenCalledTimes(logged);
   });
 });

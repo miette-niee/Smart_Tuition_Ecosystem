@@ -9,7 +9,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-export interface CalendarDayAction {
+interface CalendarDayAction {
   key: string;
   label: string;
   description: string;

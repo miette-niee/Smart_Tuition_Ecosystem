@@ -6,7 +6,7 @@ vi.mock("@/middleware/auth/auth", () => ({ auth: vi.fn() }));
 
 const { prisma } = await import("@/models/db/prisma");
 const { auth } = await import("@/middleware/auth/auth");
-const { setLeaveEntitlement, setLeaveEntitlements } = await import(
+const { setLeaveEntitlements } = await import(
   "@/services/actions/mc"
 );
 const { getLeaveLedger, WORKING_DAYS_PER_MONTH } = await import(
@@ -16,71 +16,8 @@ const { getDriverLeaveGaps } = await import("@/services/queries/cover");
 
 const db = asMock(prisma);
 
-function form(fields: Record<string, string>) {
-  const data = new FormData();
-  for (const [key, value] of Object.entries(fields)) data.append(key, value);
-  return data;
-}
-
 beforeEach(() => {
   vi.clearAllMocks();
-});
-
-describe("setLeaveEntitlement", () => {
-  it("refuses anyone who is not an admin", async () => {
-    vi.mocked(auth).mockResolvedValue({ user: sessionUser("TUTOR") } as never);
-
-    const result = await setLeaveEntitlement(
-      null,
-      form({ userId: "u1", leaveTypeId: "t1", entitled: "20" }),
-    );
-
-    expect(result.ok).toBe(false);
-    expect(db.leaveBalance.upsert).not.toHaveBeenCalled();
-  });
-
-  it("will not set an allowance below the days already approved", async () => {
-    vi.mocked(auth).mockResolvedValue({ user: sessionUser("ADMIN") } as never);
-    db.leaveBalance.findUnique.mockResolvedValue({ used: 8 });
-
-    const result = await setLeaveEntitlement(
-      null,
-      form({ userId: "u1", leaveTypeId: "t1", entitled: "5" }),
-    );
-
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error).toContain("8");
-    expect(db.leaveBalance.upsert).not.toHaveBeenCalled();
-  });
-
-  it("saves a raise in allowance", async () => {
-    vi.mocked(auth).mockResolvedValue({ user: sessionUser("ADMIN") } as never);
-    db.leaveBalance.findUnique.mockResolvedValue({ used: 8 });
-    db.leaveBalance.upsert.mockResolvedValue({});
-
-    const result = await setLeaveEntitlement(
-      null,
-      form({ userId: "u1", leaveTypeId: "t1", entitled: "18" }),
-    );
-
-    expect(result.ok).toBe(true);
-    expect(db.leaveBalance.upsert.mock.calls[0][0].update).toEqual({
-      entitled: 18,
-    });
-  });
-
-  it("rejects a nonsense number of days", async () => {
-    vi.mocked(auth).mockResolvedValue({ user: sessionUser("ADMIN") } as never);
-
-    for (const entitled of ["-1", "400", "abc"]) {
-      const result = await setLeaveEntitlement(
-        null,
-        form({ userId: "u1", leaveTypeId: "t1", entitled }),
-      );
-      expect(result.ok, `entitled=${entitled}`).toBe(false);
-    }
-    expect(db.leaveBalance.upsert).not.toHaveBeenCalled();
-  });
 });
 
 describe("setLeaveEntitlements", () => {

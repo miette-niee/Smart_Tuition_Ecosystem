@@ -53,22 +53,20 @@ interface DisplayMessage extends AiChatMessage {
 }
 
 interface StoredChatState {
+  ownerId: string;
   conversationId: string | null;
   messages: DisplayMessage[];
 }
 
-const STORAGE_KEY = "admin-ai-assistant-chat";
+let retainedChat: StoredChatState | null = null;
 
-function loadStoredChatState(): StoredChatState | null {
-  try {
-    const raw = window.sessionStorage.getItem(STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as StoredChatState) : null;
-  } catch {
-    return null;
-  }
-}
-
-export function AdminAiAssistantChat({ moneyTopicsBlocked = false }: { moneyTopicsBlocked?: boolean }) {
+export function AdminAiAssistantChat({
+  ownerId,
+  moneyTopicsBlocked = false,
+}: {
+  ownerId: string;
+  moneyTopicsBlocked?: boolean;
+}) {
   const suggestionPool = useMemo(
     () => (moneyTopicsBlocked ? SUGGESTION_POOL.filter((s) => !MONEY_SUGGESTIONS.has(s)) : SUGGESTION_POOL),
     [moneyTopicsBlocked],
@@ -88,7 +86,7 @@ export function AdminAiAssistantChat({ moneyTopicsBlocked = false }: { moneyTopi
 
   useEffect(() => {
     /* eslint-disable react-hooks/set-state-in-effect */
-    const stored = loadStoredChatState();
+    const stored = retainedChat?.ownerId === ownerId ? retainedChat : null;
     if (stored) {
       setMessages(stored.messages);
       setConversationId(stored.conversationId);
@@ -97,15 +95,12 @@ export function AdminAiAssistantChat({ moneyTopicsBlocked = false }: { moneyTopi
     }
     setHydrated(true);
     /* eslint-enable react-hooks/set-state-in-effect */
-  }, [suggestionPool]);
+  }, [ownerId, suggestionPool]);
 
   useEffect(() => {
     if (!hydrated) return;
-    try {
-      window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ conversationId, messages }));
-    } catch {
-    }
-  }, [hydrated, conversationId, messages]);
+    retainedChat = { ownerId, conversationId, messages };
+  }, [hydrated, ownerId, conversationId, messages]);
 
   function scrollToBottom() {
     requestAnimationFrame(() => {

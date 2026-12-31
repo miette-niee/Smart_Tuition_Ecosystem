@@ -1,12 +1,12 @@
 import { Role } from "@prisma/client";
 
-export interface PageSection {
+interface PageSection {
   key: string;
   href: string;
   label: string;
 }
 
-export const SECTIONS_BY_ROLE: Record<Role, PageSection[]> = {
+const SECTIONS_BY_ROLE: Record<Role, PageSection[]> = {
   STUDENT: [
     { key: "student.dashboard.notices", href: "/student", label: "Notice Board" },
     { key: "student.dashboard.stats", href: "/student", label: "Summary Stats" },

@@ -16,7 +16,7 @@ import {
   type EditableQuestion,
 } from "./QuizQuestionsEditor";
 
-export interface ProgrammeQuizDraft {
+interface ProgrammeQuizDraft {
   id: string;
   title: string;
   instructions: string;
@@ -33,7 +33,7 @@ export interface ProgrammeLessonDraft {
   quizzes: ProgrammeQuizDraft[];
 }
 
-export interface ProgrammeOverviewDraft {
+interface ProgrammeOverviewDraft {
   id: string;
   name: string;
   description: string;
