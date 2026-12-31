@@ -3,6 +3,7 @@ import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
 import MicrosoftEntraID from "next-auth/providers/microsoft-entra-id";
 import { authConfig } from "./config";
+import { readCredentialStamp } from "./accountState";
 import { verifyCredentials } from "./verifyCredentials";
 import { verifyOAuthSignIn } from "./verifyOAuthSignIn";
 import { resolveBranchFromHost } from "@/lib/tenancy/resolveBranchFromHost";
@@ -53,6 +54,10 @@ export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth({
       const matched = await verifyOAuthSignIn(user.email, account.provider, branch);
       if (!matched) return false;
 
+      const stamp = await readCredentialStamp(matched.id);
+      if (!stamp) return false;
+
+      user.credentialStamp = stamp;
       user.id = matched.id;
       user.role = matched.role;
       user.name = matched.name;

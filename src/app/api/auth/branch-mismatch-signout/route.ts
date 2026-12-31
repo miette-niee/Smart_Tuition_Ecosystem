@@ -1,5 +1,5 @@
-import { signOut } from "@/middleware/auth/auth";
+import { endSession } from "../endSession";
 
-export async function GET() {
-  await signOut({ redirectTo: "/login" });
+export async function GET(): Promise<Response> {
+  return endSession();
 }

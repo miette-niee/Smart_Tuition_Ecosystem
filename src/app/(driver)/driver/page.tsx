@@ -38,8 +38,10 @@ function seatTone(occupied: number, capacity: number): "success" | "warning" | "
 
 export default async function DriverDashboard() {
   const user = await requireRole(Role.DRIVER);
-  const notices = await listAnnouncementsFor(user.role, user.id);
-  const driver = await getDriver(user.id);
+  const [notices, driver] = await Promise.all([
+    listAnnouncementsFor(user.role, user.id),
+    getDriver(user.id),
+  ]);
   const [routes, todayAttendance, vehicle, insights] = await Promise.all([
     getDriverRoutes(driver.id),
     getTodayStaffAttendance(user.id),

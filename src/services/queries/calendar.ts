@@ -397,17 +397,26 @@ async function leaveEvents(userId: string, range: CalendarRange): Promise<Calend
   return events;
 }
 
+async function roleEvents(
+  role: Role,
+  userId: string,
+  range: CalendarRange,
+): Promise<CalendarEvent[]> {
+  if (role === Role.STUDENT) return studentEvents(userId, range);
+  if (role === Role.TUTOR) return tutorEvents(userId, range);
+  if (role === Role.ADMIN || role === Role.SYSTEM_ADMIN) return adminEvents(range);
+  return [];
+}
+
 export async function getCalendarEvents(
   role: Role,
   userId: string,
   range: CalendarRange,
 ): Promise<CalendarEvent[]> {
-  const [centre, leave] = await Promise.all([centreEvents(range), leaveEvents(userId, range)]);
-  const base = [...centre, ...leave];
-  if (role === Role.STUDENT) return [...base, ...(await studentEvents(userId, range))];
-  if (role === Role.TUTOR) return [...base, ...(await tutorEvents(userId, range))];
-  if (role === Role.ADMIN || role === Role.SYSTEM_ADMIN) {
-    return [...base, ...(await adminEvents(range))];
-  }
-  return base;
+  const [centre, leave, forRole] = await Promise.all([
+    centreEvents(range),
+    leaveEvents(userId, range),
+    roleEvents(role, userId, range),
+  ]);
+  return [...centre, ...leave, ...forRole];
 }

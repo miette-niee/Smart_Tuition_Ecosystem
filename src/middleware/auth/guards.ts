@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { Role } from "@prisma/client";
 import { auth } from "./auth";
+import { isSessionCurrent } from "./accountState";
 import { prisma } from "@/models/db/prisma";
 import { resolveBranchFromHost } from "@/lib/tenancy/resolveBranchFromHost";
 
@@ -21,8 +22,11 @@ async function resolveSession() {
   if (!session?.user?.id) return null;
   if (!UUID_PATTERN.test(session.user.id)) return null;
 
-  const requestBranch = await resolveBranchFromHost();
-  if (requestBranch.branchId !== session.user.branchId) {
+  const [requestBranch, current] = await Promise.all([
+    resolveBranchFromHost(),
+    isSessionCurrent(session.user.id, session.user.role, session.user.credentialStamp),
+  ]);
+  if (requestBranch.branchId !== session.user.branchId || !current) {
     redirect("/api/auth/branch-mismatch-signout");
   }
 
@@ -45,9 +49,19 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   return session ? toSessionUser(session) : null;
 }
 
-export async function getSessionMfaState(): Promise<{ user: SessionUser; mfaVerified: boolean } | null> {
+export async function getSessionMfaState(): Promise<{
+  user: SessionUser;
+  mfaVerified: boolean;
+  mustChangePassword: boolean;
+} | null> {
   const session = await resolveSession();
-  return session ? { user: toSessionUser(session), mfaVerified: session.user.mfaVerified } : null;
+  return session
+    ? {
+        user: toSessionUser(session),
+        mfaVerified: session.user.mfaVerified,
+        mustChangePassword: session.user.mustChangePassword,
+      }
+    : null;
 }
 
 export async function getSessionPasswordState(): Promise<{ user: SessionUser; mustChangePassword: boolean } | null> {

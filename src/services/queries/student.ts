@@ -1036,10 +1036,13 @@ export async function getClassworkForStudent(
     questionCount: Array.isArray(questions) ? questions.length : 0,
   }));
 
-  const submissionFiles = await attachmentsByOwner(
-    AttachmentOwner.HOMEWORK_SUBMISSION,
-    homework.flatMap((item) => item.submissions.map((sub) => sub.id)),
-  );
+  const [submissionFiles, liveQuizzes] = await Promise.all([
+    attachmentsByOwner(
+      AttachmentOwner.HOMEWORK_SUBMISSION,
+      homework.flatMap((item) => item.submissions.map((sub) => sub.id)),
+    ),
+    getLiveQuizzesForStudentClasswork(courseOfferingId, studentId),
+  ]);
   const homeworkWithAttachments = homework.map((item) => ({
     ...item,
     submissions: item.submissions.map((sub) => ({
@@ -1047,8 +1050,6 @@ export async function getClassworkForStudent(
       attachments: submissionFiles.get(sub.id) ?? [],
     })),
   }));
-
-  const liveQuizzes = await getLiveQuizzesForStudentClasswork(courseOfferingId, studentId);
 
   return {
     homework: homeworkWithAttachments.filter((item) => !isClassworkArchived(item.dueDate, item.closesAt)),

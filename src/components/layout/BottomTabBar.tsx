@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { LayoutList, LogOut } from "lucide-react";
@@ -8,7 +7,7 @@ import type { Role } from "@prisma/client";
 import { cn } from "@/lib/cn";
 import { isActive } from "./Sidebar";
 import { Modal } from "@/components/ui/Modal";
-import { signOutAction } from "@/services/actions/auth";
+import { PrefetchLink } from "@/components/ui/PrefetchLink";
 import { visibleNavItems, type NavItem } from "./nav";
 
 function TabContent({
@@ -77,7 +76,7 @@ function MoreSheet({
           const current = isCurrent(item.href);
           return (
             <li key={item.href}>
-              <Link
+              <PrefetchLink
                 href={item.href}
                 onClick={onClose}
                 aria-current={current ? "page" : undefined}
@@ -97,12 +96,12 @@ function MoreSheet({
                   <item.icon className="h-5 w-5" aria-hidden />
                 </span>
                 {item.label}
-              </Link>
+              </PrefetchLink>
             </li>
           );
         })}
         <li>
-          <form action={signOutAction}>
+          <form action="/api/auth/sign-out" method="post">
             <button
               type="submit"
               className={cn(TILE_CLASS, "w-full text-error")}
@@ -156,7 +155,7 @@ export function BottomTabBar({
             const active = isCurrent(tab.href);
             return (
               <li key={tab.href}>
-                <Link
+                <PrefetchLink
                   href={tab.href}
                   aria-current={active ? "page" : undefined}
                   className={TAB_CLASS}
@@ -171,7 +170,7 @@ export function BottomTabBar({
                         : undefined
                     }
                   />
-                </Link>
+                </PrefetchLink>
               </li>
             );
           })}

@@ -6,6 +6,7 @@ const nextConfig: NextConfig = {
   // into the runtime image for Fargate. Without this the image has to carry
   // the entire dev dependency tree.
   output: "standalone",
+  poweredByHeader: false,
   // A stray package-lock.json in C:\Users\USER made Turbopack infer the wrong
   // workspace root. Pin it to this project.
   turbopack: {
@@ -23,6 +24,7 @@ const nextConfig: NextConfig = {
   // otherwise 403s every /_next dev asset and the page never hydrates.
   allowedDevOrigins: ["127.0.0.1", "*.ngrok-free.app", "*.ngrok-free.dev", "*.ngrok.io", "*.ngrok.app"],
   experimental: {
+    staleTimes: { dynamic: 0, static: 30 },
     serverActions: {
       // Next.js caps a Server Action request body at 1MB by default, but
       // homework/class-material/MC uploads advertise up to 10MB per file —
@@ -43,7 +45,10 @@ const nextConfig: NextConfig = {
       // (etc.) domain, which anyone can get a subdomain on — fine for a
       // throwaway demo tunnel, but tighten this to one exact hostname (or
       // drop it) before this is ever anything other than that.
-      allowedOrigins: ["*.ngrok-free.app", "*.ngrok-free.dev", "*.ngrok.io", "*.ngrok.app"],
+      allowedOrigins:
+        process.env.NODE_ENV === "production"
+          ? []
+          : ["*.ngrok-free.app", "*.ngrok-free.dev", "*.ngrok.io", "*.ngrok.app"],
     },
   },
   // Security audit F3: nothing set these before, so the app had no
@@ -69,6 +74,10 @@ const nextConfig: NextConfig = {
     const commonHeaders = (frameAncestors: string) => [
       { key: "X-Content-Type-Options", value: "nosniff" },
       { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+      { key: "Permissions-Policy", value: "camera=(), geolocation=(self), microphone=(self)" },
+      { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+      { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
+      { key: "X-Robots-Tag", value: "noindex, nofollow" },
       {
         key: "Content-Security-Policy",
         value: [

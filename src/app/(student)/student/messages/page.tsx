@@ -100,9 +100,12 @@ export default async function StudentMessagesPage() {
       messages: thread?.messages ?? [],
     };
   });
-  conversations.push(await toAdminConversation(adminThread));
-  conversations.push(...(await classGroupConversations(user.id)));
-  conversations.push(...(await customGroupConversations(user.id)));
+  const [adminConversation, classGroups, customGroups] = await Promise.all([
+    toAdminConversation(adminThread),
+    classGroupConversations(user.id),
+    customGroupConversations(user.id),
+  ]);
+  conversations.push(adminConversation, ...classGroups, ...customGroups);
 
   return (
     <>

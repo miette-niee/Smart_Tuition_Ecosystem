@@ -7,7 +7,6 @@ import { prisma } from "@/models/db/prisma";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Button } from "@/components/ui/Button";
-import { signOutAction } from "@/services/actions/auth";
 import { getUnreadMessageCount } from "@/services/conversations";
 import { getHiddenNavHrefs } from "@/services/queries/roleNav";
 
@@ -34,7 +33,7 @@ export default async function StudentLayout({
           title="Your Student Record Has Not Been Set Up Yet"
           description="The center still has to finish creating your profile. Your timetable, fees and attendance appear here once they have. Contact them if this has not changed in a day or two."
           action={
-            <form action={signOutAction}>
+            <form action="/api/auth/sign-out" method="post">
               <Button type="submit" variant="secondary">
                 Sign Out
               </Button>

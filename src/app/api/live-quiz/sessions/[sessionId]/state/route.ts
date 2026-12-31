@@ -17,7 +17,7 @@ export async function GET(
   const { sessionId } = await params;
   try {
     const state = await getLiveQuizSessionState(sessionId, user);
-    return NextResponse.json(state, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json(state, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     if (error instanceof AuthorizationError) {
       return NextResponse.json({ error: error.message }, { status: 403 });

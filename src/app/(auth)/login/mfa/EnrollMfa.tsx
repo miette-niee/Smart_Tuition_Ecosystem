@@ -3,7 +3,6 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { confirmTotpEnrollment, finishTotpEnrollment } from "@/services/actions/mfa";
-import { signOutAction } from "@/services/actions/auth";
 import { Button } from "@/components/ui/Button";
 import { OtpInput } from "@/components/ui/OtpInput";
 import { CopyField } from "@/components/ui/CopyField";
@@ -16,6 +15,7 @@ export function EnrollMfa({ secret, qrDataUrl }: { secret: string; qrDataUrl: st
   const [error, setError] = useState<string | null>(null);
   const [code, setCode] = useState("");
   const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
+  const [ticket, setTicket] = useState("");
   const [saved, setSaved] = useState(false);
 
   function handleSubmit(event: React.FormEvent) {
@@ -27,6 +27,7 @@ export function EnrollMfa({ secret, qrDataUrl }: { secret: string; qrDataUrl: st
         setError(result.error);
         return;
       }
+      setTicket(result.ticket);
       setRecoveryCodes(result.recoveryCodes);
     });
   }
@@ -34,7 +35,7 @@ export function EnrollMfa({ secret, qrDataUrl }: { secret: string; qrDataUrl: st
   function handleContinue() {
     setError(null);
     startFinishTransition(async () => {
-      const result = await finishTotpEnrollment();
+      const result = await finishTotpEnrollment(ticket);
       if (!result.ok) {
         setError(result.error);
         return;
@@ -117,7 +118,7 @@ export function EnrollMfa({ secret, qrDataUrl }: { secret: string; qrDataUrl: st
         </Button>
       </form>
 
-      <form action={signOutAction} className="mt-6 border-t border-border pt-4">
+      <form action="/api/auth/sign-out" method="post" className="mt-6 border-t border-border pt-4">
         <button type="submit" className="text-sm text-secondary underline hover:text-primary">
           Sign out
         </button>

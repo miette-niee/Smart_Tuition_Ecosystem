@@ -141,9 +141,8 @@ const STORED_TONE: Record<NotificationTone, "neutral" | "warning" | "error"> = {
   ERROR: "error",
 };
 
-export async function getNotifications(user: SessionUser): Promise<Notification[]> {
+async function roleNotifications(user: SessionUser, today: Date): Promise<Notification[]> {
   const notifications: Notification[] = [];
-  const today = startOfToday();
 
   switch (user.role) {
     case "STUDENT": {
@@ -153,10 +152,72 @@ export async function getNotifications(user: SessionUser): Promise<Notification[
       });
       if (!student) break;
 
-      const unpaid = await prisma.invoice.findMany({
-        where: { studentId: student.id, status: { in: ["UNPAID", "OVERDUE"] } },
-        include: { period: { select: { code: true } } },
-      });
+      const [
+        unpaid,
+        invites,
+        dueSoon,
+        graded,
+        recentlyMissed,
+        closureCancellations,
+      ] = await Promise.all([
+        prisma.invoice.findMany({
+          where: { studentId: student.id, status: { in: ["UNPAID", "OVERDUE"] } },
+          include: { period: { select: { code: true } } },
+        }),
+        prisma.enrolment.findMany({
+          where: { studentId: student.id, status: "INVITED" },
+          include: { courseOffering: { include: { subject: true } } },
+        }),
+        prisma.homework.findMany({
+          where: {
+            dueDate: { gte: today, lte: addDays(today, 3) },
+            courseOffering: {
+              enrolments: { some: { studentId: student.id, status: "ACTIVE" } },
+            },
+            submissions: { none: { studentId: student.id, status: "SUBMITTED" } },
+          },
+          include: { courseOffering: { include: { subject: { include: { gradeLevel: true } } } } },
+        }),
+        prisma.homeworkSubmission.findMany({
+          where: {
+            studentId: student.id,
+            gradedAt: { gte: addDays(today, -7) },
+          },
+          include: {
+            homework: {
+              select: { title: true, courseOffering: { select: { subject: { select: { name: true } } } } },
+            },
+          },
+          orderBy: { gradedAt: "desc" },
+          take: 10,
+        }),
+        prisma.classSession.findMany({
+          where: {
+            date: { gte: addDays(today, -14), lte: today },
+            status: "SCHEDULED",
+            courseOffering: { enrolments: { some: { studentId: student.id, status: "ACTIVE" } } },
+          },
+          include: {
+            courseOffering: { include: { subject: true } },
+            attendance: { where: { studentId: student.id }, select: { status: true } },
+            sessionReplacementDetailOriginalSessions: {
+              where: { approvalRequest: { status: { in: ["PENDING", "APPROVED"] } } },
+              select: { approvalRequestId: true },
+            },
+          },
+        }),
+        prisma.classSession.findMany({
+          where: {
+            date: { gte: addDays(today, -7) },
+            status: "CANCELLED",
+            cancellationReason: { startsWith: "Center closed:" },
+            replacedBy: null,
+            courseOffering: { enrolments: { some: { studentId: student.id, status: "ACTIVE" } } },
+          },
+          include: { courseOffering: { include: { subject: true } } },
+          orderBy: { date: "desc" },
+        }),
+      ]);
       for (const invoice of unpaid) {
         notifications.push({
           id: `invoice-${invoice.id}`,
@@ -180,10 +241,6 @@ export async function getNotifications(user: SessionUser): Promise<Notification[
         });
       }
 
-      const invites = await prisma.enrolment.findMany({
-        where: { studentId: student.id, status: "INVITED" },
-        include: { courseOffering: { include: { subject: true } } },
-      });
       for (const invite of invites) {
         notifications.push({
           id: `invite-${invite.courseOfferingId}`,
@@ -193,16 +250,6 @@ export async function getNotifications(user: SessionUser): Promise<Notification[
         });
       }
 
-      const dueSoon = await prisma.homework.findMany({
-        where: {
-          dueDate: { gte: today, lte: addDays(today, 3) },
-          courseOffering: {
-            enrolments: { some: { studentId: student.id, status: "ACTIVE" } },
-          },
-          submissions: { none: { studentId: student.id, status: "SUBMITTED" } },
-        },
-        include: { courseOffering: { include: { subject: { include: { gradeLevel: true } } } } },
-      });
       for (const homework of dueSoon) {
         notifications.push({
           id: `hw-${homework.id}`,
@@ -213,19 +260,6 @@ export async function getNotifications(user: SessionUser): Promise<Notification[
         });
       }
 
-      const graded = await prisma.homeworkSubmission.findMany({
-        where: {
-          studentId: student.id,
-          gradedAt: { gte: addDays(today, -7) },
-        },
-        include: {
-          homework: {
-            select: { title: true, courseOffering: { select: { subject: { select: { name: true } } } } },
-          },
-        },
-        orderBy: { gradedAt: "desc" },
-        take: 10,
-      });
       for (const submission of graded) {
         notifications.push({
           id: `graded-${submission.id}`,
@@ -239,21 +273,6 @@ export async function getNotifications(user: SessionUser): Promise<Notification[
       }
 
       const nowMinutes = minutesNowAtCenter();
-      const recentlyMissed = await prisma.classSession.findMany({
-        where: {
-          date: { gte: addDays(today, -14), lte: today },
-          status: "SCHEDULED",
-          courseOffering: { enrolments: { some: { studentId: student.id, status: "ACTIVE" } } },
-        },
-        include: {
-          courseOffering: { include: { subject: true } },
-          attendance: { where: { studentId: student.id }, select: { status: true } },
-          sessionReplacementDetailOriginalSessions: {
-            where: { approvalRequest: { status: { in: ["PENDING", "APPROVED"] } } },
-            select: { approvalRequestId: true },
-          },
-        },
-      });
       for (const session of recentlyMissed) {
         const alreadyEnded =
           session.date.getTime() < today.getTime() || nowMinutes >= session.endTime;
@@ -270,17 +289,6 @@ export async function getNotifications(user: SessionUser): Promise<Notification[
         });
       }
 
-      const closureCancellations = await prisma.classSession.findMany({
-        where: {
-          date: { gte: addDays(today, -7) },
-          status: "CANCELLED",
-          cancellationReason: { startsWith: "Center closed:" },
-          replacedBy: null,
-          courseOffering: { enrolments: { some: { studentId: student.id, status: "ACTIVE" } } },
-        },
-        include: { courseOffering: { include: { subject: true } } },
-        orderBy: { date: "desc" },
-      });
       for (const session of closureCancellations) {
         notifications.push({
           id: `closure-${session.id}`,
@@ -294,11 +302,129 @@ export async function getNotifications(user: SessionUser): Promise<Notification[
     }
 
     case "TUTOR": {
-      const ungraded = await prisma.quizSubmission.aggregate({
-        where: { gradedAt: null, quiz: { courseOffering: { tutor: { userId: user.id } } } },
-        _count: true,
-        _max: { submittedAt: true },
-      });
+      const [
+        ungraded,
+        closuresNeedingReplacement,
+        pendingReplacements,
+        openCover,
+        reviewedReplacements,
+        approvedMakeups,
+        reviewedClassChanges,
+        recentSubmissions,
+        recentUnsubmits,
+      ] = await Promise.all([
+        prisma.quizSubmission.aggregate({
+          where: { gradedAt: null, quiz: { courseOffering: { tutor: { userId: user.id } } } },
+          _count: true,
+          _max: { submittedAt: true },
+        }),
+        prisma.classSession.aggregate({
+          where: {
+            status: "CANCELLED",
+            cancellationReason: { startsWith: "Center closed:" },
+            replacedBy: null,
+            replacementClassDetailOriginalSessions: { none: { approvalRequest: { status: "PENDING" } } },
+            courseOffering: { tutor: { userId: user.id } },
+          },
+          _count: true,
+          _max: { date: true },
+        }),
+        prisma.approvalRequest.aggregate({
+          where: {
+            requestKind: ApprovalKind.REPLACEMENT_CLASS,
+            status: "PENDING",
+            replacementClassDetails: {
+              some: { originalSession: { courseOffering: { tutor: { userId: user.id } } } },
+            },
+          },
+          _count: true,
+          _max: { createdAt: true },
+        }),
+        prisma.mCCover.aggregate({
+          where: {
+            coverTutorId: null,
+            classSession: { date: { gte: today }, status: { not: "CANCELLED" } },
+            leaveRequest: { requesterId: { not: user.id } },
+          },
+          _count: { _all: true },
+          _max: { createdAt: true },
+        }),
+        prisma.replacementClassDetail.findMany({
+          where: {
+            approvalRequest: {
+              requesterId: user.id,
+              status: { in: ["APPROVED", "REJECTED"] },
+              reviewedAt: { gte: addDays(today, -7) },
+            },
+          },
+          include: {
+            originalSession: { include: { courseOffering: { include: { subject: true } } } },
+            approvalRequest: { select: { status: true, reviewedAt: true } },
+          },
+          orderBy: { approvalRequest: { reviewedAt: "desc" } },
+          take: 10,
+        }),
+        prisma.sessionReplacementDetail.findMany({
+          where: {
+            approvalRequest: { status: "APPROVED", reviewedAt: { gte: addDays(today, -7) } },
+            substituteSession: { courseOffering: { tutor: { userId: user.id } } },
+          },
+          include: {
+            student: { include: { user: true } },
+            originalSession: true,
+            substituteSession: { include: { courseOffering: { include: { subject: true } } } },
+            approvalRequest: { select: { reviewedAt: true } },
+          },
+          orderBy: { approvalRequest: { reviewedAt: "desc" } },
+          take: 10,
+        }),
+        prisma.classChangeDetail.findMany({
+          where: {
+            approvalRequest: { status: "APPROVED", reviewedAt: { gte: addDays(today, -7) } },
+            OR: [
+              { toCourseOffering: { tutor: { userId: user.id } } },
+              { fromCourseOffering: { tutor: { userId: user.id } } },
+            ],
+          },
+          include: {
+            student: { include: { user: true } },
+            fromCourseOffering: { include: { subject: true, tutor: true } },
+            toCourseOffering: { include: { subject: true, tutor: true } },
+            approvalRequest: { select: { reviewedAt: true } },
+          },
+          orderBy: { approvalRequest: { reviewedAt: "desc" } },
+          take: 10,
+        }),
+        prisma.homeworkSubmission.findMany({
+          where: {
+            status: "SUBMITTED",
+            submittedAt: { gte: addDays(today, -7) },
+            homework: { courseOffering: { tutor: { userId: user.id } } },
+          },
+          include: {
+            homework: {
+              select: { title: true, courseOffering: { select: { subject: { select: { name: true } } } } },
+            },
+            student: { select: { user: { select: { name: true } } } },
+          },
+          orderBy: { submittedAt: "desc" },
+          take: 10,
+        }),
+        prisma.homeworkUnsubmitLog.findMany({
+          where: {
+            unsubmittedAt: { gte: addDays(today, -7) },
+            homework: { courseOffering: { tutor: { userId: user.id } } },
+          },
+          include: {
+            homework: {
+              select: { title: true, courseOffering: { select: { subject: { select: { name: true } } } } },
+            },
+            student: { select: { user: { select: { name: true } } } },
+          },
+          orderBy: { unsubmittedAt: "desc" },
+          take: 10,
+        }),
+      ]);
       if (ungraded._count > 0) {
         notifications.push({
           id: "grading",
@@ -308,17 +434,6 @@ export async function getNotifications(user: SessionUser): Promise<Notification[
           tone: "warning",
         });
       }
-      const closuresNeedingReplacement = await prisma.classSession.aggregate({
-        where: {
-          status: "CANCELLED",
-          cancellationReason: { startsWith: "Center closed:" },
-          replacedBy: null,
-          replacementClassDetailOriginalSessions: { none: { approvalRequest: { status: "PENDING" } } },
-          courseOffering: { tutor: { userId: user.id } },
-        },
-        _count: true,
-        _max: { date: true },
-      });
       if (closuresNeedingReplacement._count > 0) {
         const count = closuresNeedingReplacement._count;
         notifications.push({
@@ -330,17 +445,6 @@ export async function getNotifications(user: SessionUser): Promise<Notification[
         });
       }
 
-      const pendingReplacements = await prisma.approvalRequest.aggregate({
-        where: {
-          requestKind: ApprovalKind.REPLACEMENT_CLASS,
-          status: "PENDING",
-          replacementClassDetails: {
-            some: { originalSession: { courseOffering: { tutor: { userId: user.id } } } },
-          },
-        },
-        _count: true,
-        _max: { createdAt: true },
-      });
       if (pendingReplacements._count > 0) {
         const count = pendingReplacements._count;
         notifications.push({
@@ -351,15 +455,6 @@ export async function getNotifications(user: SessionUser): Promise<Notification[
         });
       }
 
-      const openCover = await prisma.mCCover.aggregate({
-        where: {
-          coverTutorId: null,
-          classSession: { date: { gte: today }, status: { not: "CANCELLED" } },
-          leaveRequest: { requesterId: { not: user.id } },
-        },
-        _count: { _all: true },
-        _max: { createdAt: true },
-      });
       if (openCover._count._all > 0) {
         const count = openCover._count._all;
         notifications.push({
@@ -371,21 +466,6 @@ export async function getNotifications(user: SessionUser): Promise<Notification[
         });
       }
 
-      const reviewedReplacements = await prisma.replacementClassDetail.findMany({
-        where: {
-          approvalRequest: {
-            requesterId: user.id,
-            status: { in: ["APPROVED", "REJECTED"] },
-            reviewedAt: { gte: addDays(today, -7) },
-          },
-        },
-        include: {
-          originalSession: { include: { courseOffering: { include: { subject: true } } } },
-          approvalRequest: { select: { status: true, reviewedAt: true } },
-        },
-        orderBy: { approvalRequest: { reviewedAt: "desc" } },
-        take: 10,
-      });
       for (const request of reviewedReplacements) {
         const subjectName = request.originalSession.courseOffering.subject.name;
         notifications.push({
@@ -403,20 +483,6 @@ export async function getNotifications(user: SessionUser): Promise<Notification[
         });
       }
 
-      const approvedMakeups = await prisma.sessionReplacementDetail.findMany({
-        where: {
-          approvalRequest: { status: "APPROVED", reviewedAt: { gte: addDays(today, -7) } },
-          substituteSession: { courseOffering: { tutor: { userId: user.id } } },
-        },
-        include: {
-          student: { include: { user: true } },
-          originalSession: true,
-          substituteSession: { include: { courseOffering: { include: { subject: true } } } },
-          approvalRequest: { select: { reviewedAt: true } },
-        },
-        orderBy: { approvalRequest: { reviewedAt: "desc" } },
-        take: 10,
-      });
       for (const booking of approvedMakeups) {
         const subjectName = booking.substituteSession.courseOffering.subject.name;
         notifications.push({
@@ -427,23 +493,6 @@ export async function getNotifications(user: SessionUser): Promise<Notification[
         });
       }
 
-      const reviewedClassChanges = await prisma.classChangeDetail.findMany({
-        where: {
-          approvalRequest: { status: "APPROVED", reviewedAt: { gte: addDays(today, -7) } },
-          OR: [
-            { toCourseOffering: { tutor: { userId: user.id } } },
-            { fromCourseOffering: { tutor: { userId: user.id } } },
-          ],
-        },
-        include: {
-          student: { include: { user: true } },
-          fromCourseOffering: { include: { subject: true, tutor: true } },
-          toCourseOffering: { include: { subject: true, tutor: true } },
-          approvalRequest: { select: { reviewedAt: true } },
-        },
-        orderBy: { approvalRequest: { reviewedAt: "desc" } },
-        take: 10,
-      });
       for (const request of reviewedClassChanges) {
         const gained = request.toCourseOffering.tutor.userId === user.id;
         const subjectName = gained
@@ -461,21 +510,6 @@ export async function getNotifications(user: SessionUser): Promise<Notification[
         });
       }
 
-      const recentSubmissions = await prisma.homeworkSubmission.findMany({
-        where: {
-          status: "SUBMITTED",
-          submittedAt: { gte: addDays(today, -7) },
-          homework: { courseOffering: { tutor: { userId: user.id } } },
-        },
-        include: {
-          homework: {
-            select: { title: true, courseOffering: { select: { subject: { select: { name: true } } } } },
-          },
-          student: { select: { user: { select: { name: true } } } },
-        },
-        orderBy: { submittedAt: "desc" },
-        take: 10,
-      });
       for (const submission of recentSubmissions) {
         notifications.push({
           id: `submission-${submission.id}`,
@@ -485,20 +519,6 @@ export async function getNotifications(user: SessionUser): Promise<Notification[
         });
       }
 
-      const recentUnsubmits = await prisma.homeworkUnsubmitLog.findMany({
-        where: {
-          unsubmittedAt: { gte: addDays(today, -7) },
-          homework: { courseOffering: { tutor: { userId: user.id } } },
-        },
-        include: {
-          homework: {
-            select: { title: true, courseOffering: { select: { subject: { select: { name: true } } } } },
-          },
-          student: { select: { user: { select: { name: true } } } },
-        },
-        orderBy: { unsubmittedAt: "desc" },
-        take: 10,
-      });
       for (const log of recentUnsubmits) {
         notifications.push({
           id: `unsubmit-${log.id}`,
@@ -513,18 +533,65 @@ export async function getNotifications(user: SessionUser): Promise<Notification[
 
     case "ADMIN":
     case "SYSTEM_ADMIN": {
-      const bankChanges = await prisma.auditLog.findMany({
-        where: {
-          action: BANK_DETAILS_CHANGED,
-          createdAt: { gte: addDays(today, -14) },
-        },
-        orderBy: { createdAt: "desc" },
-        select: {
-          id: true,
-          createdAt: true,
-          actor: { select: { name: true, role: true } },
-        },
-      });
+      const [
+        bankChanges,
+        pendingUsers,
+        pendingByKind,
+        overdue,
+        autoBilled,
+        noShows,
+      ] = await Promise.all([
+        prisma.auditLog.findMany({
+          where: {
+            action: BANK_DETAILS_CHANGED,
+            createdAt: { gte: addDays(today, -14) },
+          },
+          orderBy: { createdAt: "desc" },
+          select: {
+            id: true,
+            createdAt: true,
+            actor: { select: { name: true, role: true } },
+          },
+        }),
+        prisma.user.aggregate({
+          where: { status: "PENDING" },
+          _count: true,
+          _max: { createdAt: true },
+        }),
+        prisma.approvalRequest.groupBy({
+          by: ["requestKind"],
+          where: {
+            requestKind: { in: PENDING_APPROVAL_QUEUES.map((queue) => queue.kind) },
+            status: "PENDING",
+          },
+          _count: { _all: true },
+          _max: { createdAt: true },
+        }),
+        prisma.invoice.aggregate({
+          where: { status: "OVERDUE" },
+          _count: true,
+          _max: { dueDate: true },
+        }),
+        prisma.invoice.findMany({
+          where: { autoBilled: true, issuedOn: { gte: addDays(today, -3) } },
+          select: { issuedOn: true, period: { select: { code: true } } },
+        }),
+        prisma.pickupDropLog.findMany({
+          where: { type: "NO_SHOW", timestamp: { gte: addDays(today, -3) } },
+          orderBy: { timestamp: "desc" },
+          take: 10,
+          select: {
+            id: true,
+            timestamp: true,
+            reservation: {
+              select: {
+                student: { select: { user: { select: { name: true } } } },
+                route: { select: { name: true } },
+              },
+            },
+          },
+        }),
+      ]);
       for (const change of bankChanges) {
         notifications.push({
           id: `bank-${change.id}`,
@@ -535,11 +602,6 @@ export async function getNotifications(user: SessionUser): Promise<Notification[
         });
       }
 
-      const pendingUsers = await prisma.user.aggregate({
-        where: { status: "PENDING" },
-        _count: true,
-        _max: { createdAt: true },
-      });
       if (pendingUsers._count > 0) {
         notifications.push({
           id: "users",
@@ -551,15 +613,6 @@ export async function getNotifications(user: SessionUser): Promise<Notification[
         });
       }
 
-      const pendingByKind = await prisma.approvalRequest.groupBy({
-        by: ["requestKind"],
-        where: {
-          requestKind: { in: PENDING_APPROVAL_QUEUES.map((queue) => queue.kind) },
-          status: "PENDING",
-        },
-        _count: { _all: true },
-        _max: { createdAt: true },
-      });
       const pendingFor = new Map(pendingByKind.map((row) => [row.requestKind, row]));
 
       for (const queue of PENDING_APPROVAL_QUEUES) {
@@ -576,11 +629,6 @@ export async function getNotifications(user: SessionUser): Promise<Notification[
         });
       }
 
-      const overdue = await prisma.invoice.aggregate({
-        where: { status: "OVERDUE" },
-        _count: true,
-        _max: { dueDate: true },
-      });
       if (overdue._count > 0) {
         notifications.push({
           id: "overdue",
@@ -592,10 +640,6 @@ export async function getNotifications(user: SessionUser): Promise<Notification[
         });
       }
 
-      const autoBilled = await prisma.invoice.findMany({
-        where: { autoBilled: true, issuedOn: { gte: addDays(today, -3) } },
-        select: { issuedOn: true, period: { select: { code: true } } },
-      });
       if (autoBilled.length > 0) {
         const periods = [...new Set(autoBilled.map((row) => row.period.code))];
         notifications.push({
@@ -609,21 +653,6 @@ export async function getNotifications(user: SessionUser): Promise<Notification[
         });
       }
 
-      const noShows = await prisma.pickupDropLog.findMany({
-        where: { type: "NO_SHOW", timestamp: { gte: addDays(today, -3) } },
-        orderBy: { timestamp: "desc" },
-        take: 10,
-        select: {
-          id: true,
-          timestamp: true,
-          reservation: {
-            select: {
-              student: { select: { user: { select: { name: true } } } },
-              route: { select: { name: true } },
-            },
-          },
-        },
-      });
       for (const log of noShows) {
         notifications.push({
           id: `no-show-${log.id}`,
@@ -637,13 +666,69 @@ export async function getNotifications(user: SessionUser): Promise<Notification[
     }
 
     case "PARENT": {
-      const invoices = await prisma.invoice.findMany({
-        where: {
-          status: { in: ["UNPAID", "OVERDUE"] },
-          student: { guardians: { some: { parent: { userId: user.id } } } },
-        },
-        include: { student: { include: { user: true } }, period: { select: { code: true } } },
-      });
+      const [
+        invoices,
+        absences,
+        noShows,
+        mcDecisions,
+      ] = await Promise.all([
+        prisma.invoice.findMany({
+          where: {
+            status: { in: ["UNPAID", "OVERDUE"] },
+            student: { guardians: { some: { parent: { userId: user.id } } } },
+          },
+          include: { student: { include: { user: true } }, period: { select: { code: true } } },
+        }),
+        prisma.attendance.findMany({
+          where: {
+            status: "ABSENT",
+            classSession: { date: { gte: addDays(today, -3) } },
+            student: { guardians: { some: { parent: { userId: user.id } } } },
+          },
+          include: {
+            student: { include: { user: true } },
+            classSession: { include: { courseOffering: { include: { subject: true } } } },
+          },
+          orderBy: { markedAt: "desc" },
+          take: 20,
+        }),
+        prisma.pickupDropLog.findMany({
+          where: {
+            type: "NO_SHOW",
+            timestamp: { gte: addDays(today, -3) },
+            reservation: { student: { guardians: { some: { parent: { userId: user.id } } } } },
+          },
+          orderBy: { timestamp: "desc" },
+          take: 10,
+          select: {
+            id: true,
+            timestamp: true,
+            reservation: {
+              select: {
+                student: { select: { user: { select: { name: true } } } },
+                route: { select: { name: true } },
+              },
+            },
+          },
+        }),
+        prisma.leaveRequestDetail.findMany({
+          where: {
+            approvalRequest: {
+              requesterId: user.id,
+              status: { in: ["APPROVED", "REJECTED"] },
+              reviewedAt: { gte: addDays(today, -3) },
+            },
+          },
+          select: {
+            approvalRequestId: true,
+            dateFrom: true,
+            dateTo: true,
+            category: true,
+            approvalRequest: { select: { status: true, reviewedAt: true } },
+          },
+          orderBy: { approvalRequest: { reviewedAt: "desc" } },
+        }),
+      ]);
       for (const invoice of invoices) {
         notifications.push({
           id: `invoice-${invoice.id}`,
@@ -666,19 +751,6 @@ export async function getNotifications(user: SessionUser): Promise<Notification[
         });
       }
 
-      const absences = await prisma.attendance.findMany({
-        where: {
-          status: "ABSENT",
-          classSession: { date: { gte: addDays(today, -3) } },
-          student: { guardians: { some: { parent: { userId: user.id } } } },
-        },
-        include: {
-          student: { include: { user: true } },
-          classSession: { include: { courseOffering: { include: { subject: true } } } },
-        },
-        orderBy: { markedAt: "desc" },
-        take: 20,
-      });
       for (const row of absences) {
         notifications.push({
           id: `absence-${row.id}`,
@@ -689,25 +761,6 @@ export async function getNotifications(user: SessionUser): Promise<Notification[
         });
       }
 
-      const noShows = await prisma.pickupDropLog.findMany({
-        where: {
-          type: "NO_SHOW",
-          timestamp: { gte: addDays(today, -3) },
-          reservation: { student: { guardians: { some: { parent: { userId: user.id } } } } },
-        },
-        orderBy: { timestamp: "desc" },
-        take: 10,
-        select: {
-          id: true,
-          timestamp: true,
-          reservation: {
-            select: {
-              student: { select: { user: { select: { name: true } } } },
-              route: { select: { name: true } },
-            },
-          },
-        },
-      });
       for (const log of noShows) {
         notifications.push({
           id: `no-show-${log.id}`,
@@ -718,23 +771,6 @@ export async function getNotifications(user: SessionUser): Promise<Notification[
         });
       }
 
-      const mcDecisions = await prisma.leaveRequestDetail.findMany({
-        where: {
-          approvalRequest: {
-            requesterId: user.id,
-            status: { in: ["APPROVED", "REJECTED"] },
-            reviewedAt: { gte: addDays(today, -3) },
-          },
-        },
-        select: {
-          approvalRequestId: true,
-          dateFrom: true,
-          dateTo: true,
-          category: true,
-          approvalRequest: { select: { status: true, reviewedAt: true } },
-        },
-        orderBy: { approvalRequest: { reviewedAt: "desc" } },
-      });
       for (const mc of mcDecisions) {
         notifications.push({
           id: `mc-${mc.approvalRequestId}`,
@@ -789,23 +825,42 @@ export async function getNotifications(user: SessionUser): Promise<Notification[
     }
   }
 
-  if (user.role !== "STUDENT" && user.role !== "PARENT") {
-    const recentPayslips = await prisma.payslip.findMany({
-      where: { userId: user.id, generatedAt: { gte: addDays(today, -3) } },
-      orderBy: { generatedAt: "desc" },
-      include: { period: { select: { code: true } } },
-    });
-    for (const slip of recentPayslips) {
-      notifications.push({
-        id: `payslip-${slip.id}`,
-        at: slip.generatedAt!,
-        title: `Payslip ready — ${monthLabel(slip.period.code)}`,
-        detail: `${formatMoney(slip.netPay)} net pay. View or download it from Payroll.`,
-      });
-    }
-  }
+  return notifications;
+}
 
-  const notices = await listAnnouncementsFor(user.role, user.id);
+async function payslipNotifications(user: SessionUser, today: Date): Promise<Notification[]> {
+  if (user.role === "STUDENT" || user.role === "PARENT") return [];
+  const recentPayslips = await prisma.payslip.findMany({
+    where: { userId: user.id, generatedAt: { gte: addDays(today, -3) } },
+    orderBy: { generatedAt: "desc" },
+    include: { period: { select: { code: true } } },
+  });
+  return recentPayslips.map((slip) => ({
+    id: `payslip-${slip.id}`,
+    at: slip.generatedAt!,
+    title: `Payslip ready — ${monthLabel(slip.period.code)}`,
+    detail: `${formatMoney(slip.netPay)} net pay. View or download it from Payroll.`,
+  }));
+}
+
+export async function getNotifications(user: SessionUser): Promise<Notification[]> {
+  const today = startOfToday();
+  const [forRole, payslips, notices, seen, stored] = await Promise.all([
+    roleNotifications(user, today),
+    payslipNotifications(user, today),
+    listAnnouncementsFor(user.role, user.id),
+    prisma.user.findUnique({
+      where: { id: user.id },
+      select: { notificationsSeenAt: true },
+    }),
+    prisma.notification.findMany({
+      where: { userId: user.id },
+      orderBy: { createdAt: "desc" },
+      take: STORED_NOTIFICATION_LIMIT,
+    }),
+  ]);
+  const notifications: Notification[] = [...forRole, ...payslips];
+
   for (const notice of notices.filter((row) => row.unread)) {
     notifications.push({
       id: `notice-${notice.id}`,
@@ -821,17 +876,8 @@ export async function getNotifications(user: SessionUser): Promise<Notification[
     });
   }
 
-  const seen = await prisma.user.findUnique({
-    where: { id: user.id },
-    select: { notificationsSeenAt: true },
-  });
   const seenAt = seen?.notificationsSeenAt ?? null;
 
-  const stored = await prisma.notification.findMany({
-    where: { userId: user.id },
-    orderBy: { createdAt: "desc" },
-    take: STORED_NOTIFICATION_LIMIT,
-  });
   for (const row of stored) {
     notifications.push({
       id: `stored-${row.id}`,

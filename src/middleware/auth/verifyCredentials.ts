@@ -1,6 +1,10 @@
+import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/models/db/prisma";
 import { credentialsSchema } from "@/models/validation/auth";
+import { credentialStamp } from "./keyedHash";
+
+const UNMATCHABLE_HASH = bcrypt.hashSync(randomBytes(32).toString("hex"), 10);
 
 export async function verifyCredentials(
   rawCredentials: unknown,
@@ -13,19 +17,21 @@ export async function verifyCredentials(
     where: { email: parsed.data.email.toLowerCase() },
     omit: { passwordHash: false },
   });
-  if (!user) return null;
+  const account = user && user.status === "ACTIVE" && !user.deletedAt ? user : null;
 
-  if (user.status !== "ACTIVE") return null;
-
-  const valid = await bcrypt.compare(parsed.data.password, user.passwordHash);
-  if (!valid) return null;
+  const valid = await bcrypt.compare(
+    parsed.data.password,
+    account?.passwordHash ?? UNMATCHABLE_HASH,
+  );
+  if (!account || !valid) return null;
 
   return {
-    id: user.id,
-    email: user.email,
-    name: user.name,
-    role: user.role,
-    mustChangePassword: user.mustChangePassword,
+    id: account.id,
+    email: account.email,
+    name: account.name,
+    role: account.role,
+    mustChangePassword: account.mustChangePassword,
+    credentialStamp: credentialStamp(account.passwordHash),
     branchId: branch.branchId,
     centreId: branch.centreId,
   };

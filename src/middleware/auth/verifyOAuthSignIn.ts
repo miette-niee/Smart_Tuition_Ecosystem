@@ -11,9 +11,9 @@ export async function verifyOAuthSignIn(
 
   const user = await prisma.user.findUnique({
     where: { email: email.toLowerCase() },
-    select: { id: true, role: true, name: true, status: true },
+    select: { id: true, role: true, name: true, status: true, deletedAt: true },
   });
-  if (!user || user.status !== "ACTIVE") return null;
+  if (!user || user.status !== "ACTIVE" || user.deletedAt) return null;
 
   if (provider === "microsoft-entra-id" && !MFA_REQUIRED_ROLES.includes(user.role)) {
     return null;

@@ -16,6 +16,32 @@ import { DEFAULT_UI_STYLE, UI_STYLE_COOKIE } from "@/lib/uiStyle";
 import { DEFAULT_THEME, THEME_COOKIE } from "@/lib/theme";
 import { DEFAULT_HIGHLIGHT, highlightHex } from "@/lib/highlight";
 
+async function readAppearance() {
+  const sessionUser = await getSessionUser();
+  if (!sessionUser) {
+    return { highlight: DEFAULT_HIGHLIGHT, theme: DEFAULT_THEME, uiStyle: DEFAULT_UI_STYLE };
+  }
+  const [highlight, theme, uiStyle] = await Promise.all([
+    readHighlightColor(sessionUser.id),
+    readTheme(sessionUser.id),
+    readUiStyle(sessionUser.id),
+  ]);
+  return { highlight, theme, uiStyle };
+}
+
+async function readDemoAccounts() {
+  if (!DEMO_SWITCHING_ENABLED) return [];
+  const rows = await prisma.user.findMany({
+    where: { email: { in: DEMO_ACCOUNTS.map((account) => account.email) } },
+    select: { email: true, name: true },
+  });
+  const liveName = new Map(rows.map((row) => [row.email, row.name]));
+  return DEMO_ACCOUNTS.map((account) => ({
+    ...account,
+    name: liveName.get(account.email) ?? account.name,
+  }));
+}
+
 export async function AppShell({
   role,
   name,
@@ -37,16 +63,15 @@ export async function AppShell({
   todayAttendance?: { clockInAt: Date | null; clockOutAt: Date | null } | null;
   children: React.ReactNode;
 }) {
-  const collapsed =
-    (await cookies()).get(SIDEBAR_COOKIE)?.value === "true";
-
-  const banner = await getMaintenanceBanner();
-  const navigateUrl = await getCentreNavigationUrl();
-  const sessionUser = await getSessionUser();
-  const highlight = sessionUser ? await readHighlightColor(sessionUser.id) : DEFAULT_HIGHLIGHT;
-  const theme = sessionUser ? await readTheme(sessionUser.id) : DEFAULT_THEME;
-  const uiStyle = sessionUser ? await readUiStyle(sessionUser.id) : DEFAULT_UI_STYLE;
   const cookieStore = await cookies();
+  const collapsed = cookieStore.get(SIDEBAR_COOKIE)?.value === "true";
+
+  const [banner, navigateUrl, { highlight, theme, uiStyle }, demoAccounts] = await Promise.all([
+    getMaintenanceBanner(),
+    getCentreNavigationUrl(),
+    readAppearance(),
+    readDemoAccounts(),
+  ]);
   const syncScript = [
     cookieStore.get(THEME_COOKIE)?.value !== theme &&
       `document.documentElement.dataset.theme=${JSON.stringify(theme)};document.cookie=${JSON.stringify(`${THEME_COOKIE}=${theme}; path=/; max-age=31536000; samesite=lax`)};`,
@@ -55,20 +80,6 @@ export async function AppShell({
   ]
     .filter(Boolean)
     .join("");
-
-  const demoAccounts = DEMO_SWITCHING_ENABLED
-    ? await (async () => {
-        const rows = await prisma.user.findMany({
-          where: { email: { in: DEMO_ACCOUNTS.map((account) => account.email) } },
-          select: { email: true, name: true },
-        });
-        const liveName = new Map(rows.map((row) => [row.email, row.name]));
-        return DEMO_ACCOUNTS.map((account) => ({
-          ...account,
-          name: liveName.get(account.email) ?? account.name,
-        }));
-      })()
-    : [];
 
   const hasTabBar = BOTTOM_TAB_ROLES.has(role);
   const tabBarStyle = hasTabBar

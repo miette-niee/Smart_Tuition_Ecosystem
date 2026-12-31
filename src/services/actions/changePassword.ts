@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import { prisma } from "@/models/db/prisma";
 import { unstable_update } from "@/middleware/auth/auth";
 import { getSessionPasswordState } from "@/middleware/auth/guards";
+import { credentialStamp } from "@/middleware/auth/keyedHash";
 import { changePasswordSchema } from "@/models/validation/auth";
 import { clientIp, isRateLimited, recordAttempt } from "@/middleware/auth/rateLimit";
 import { passwordChanged } from "@/services/notifications/alerts";
@@ -40,15 +41,15 @@ export async function changePasswordFirstLogin(
       );
     }
 
+    const passwordHash = await bcrypt.hash(parsed.data.password, 10);
     await prisma.user.update({
       where: { id: state.user.id },
-      data: {
-        passwordHash: await bcrypt.hash(parsed.data.password, 10),
-        mustChangePassword: false,
-      },
+      data: { passwordHash, mustChangePassword: false },
     });
 
-    await unstable_update({ user: { mustChangePassword: false } });
+    await unstable_update({
+      user: { mustChangePassword: false, credentialStamp: credentialStamp(passwordHash) },
+    });
     await passwordChanged(state.user.id, { at: new Date().toISOString().slice(0, 16) });
 
     return ok();

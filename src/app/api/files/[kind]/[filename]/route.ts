@@ -255,7 +255,7 @@ export async function GET(
       headers: {
         "Content-Type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         "Content-Disposition": "inline",
-        "Cache-Control": "private, max-age=0, must-revalidate",
+        "Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff",
       },
     });
@@ -300,7 +300,7 @@ export async function GET(
     headers: {
       "Content-Type": attachment.contentType,
       "Content-Disposition": "inline",
-      "Cache-Control": "private, max-age=0, must-revalidate",
+      "Cache-Control": "private, no-store",
       "X-Content-Type-Options": "nosniff",
     },
   });

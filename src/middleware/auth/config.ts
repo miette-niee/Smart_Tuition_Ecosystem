@@ -10,7 +10,7 @@ export const authConfig = {
   session: { strategy: "jwt", maxAge: 7 * 24 * 60 * 60, updateAge: 24 * 60 * 60 },
   callbacks: {
     jwt({ token, user, trigger, session }) {
-      if (user) {
+      if (user?.id) {
         token.role = user.role;
         token.uid = user.id;
         token.name = user.name;
@@ -19,6 +19,10 @@ export const authConfig = {
         const isLocalDevServer = process.env.NODE_ENV === "development";
         token.mfaVerified = isLocalDevServer || !roleRequiresMfa(user.role);
         token.mustChangePassword = user.mustChangePassword ?? false;
+        token.credentialStamp = user.credentialStamp;
+      }
+      if (trigger === "update" && typeof session?.user?.credentialStamp === "string") {
+        token.credentialStamp = session.user.credentialStamp;
       }
       if (trigger === "update" && session?.user?.mfaVerified === true) {
         token.mfaVerified = true;
@@ -36,6 +40,7 @@ export const authConfig = {
         session.user.mustChangePassword = token.mustChangePassword as boolean;
         session.user.branchId = token.branchId as string;
         session.user.centreId = token.centreId as string;
+        session.user.credentialStamp = token.credentialStamp as string | undefined;
       }
       return session;
     },

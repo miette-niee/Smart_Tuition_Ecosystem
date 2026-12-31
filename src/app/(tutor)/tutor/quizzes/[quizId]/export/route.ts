@@ -9,8 +9,12 @@ function slugify(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "quiz";
 }
 
+function neutraliseFormula<T>(value: T): T | string {
+  return typeof value === "string" && /^\s*[=+\-@]|^[\t\r\n]/.test(value) ? `'${value}` : value;
+}
+
 function escapeCsvCell(value: string): string {
-  if (/[",\n]/.test(value)) return `"${value.replace(/"/g, '""')}"`;
+  if (/[",\r\n]/.test(value)) return `"${value.replace(/"/g, '""')}"`;
   return value;
 }
 
@@ -42,7 +46,7 @@ export async function GET(
     row.score ?? "",
     row.maxScore ?? "",
     ...row.answers,
-  ]);
+  ].map(neutraliseFormula));
 
   const filenameBase = `${slugify(data.title)}-results-${formatDate(new Date()).replace(/\//g, "-")}`;
 
@@ -54,6 +58,7 @@ export async function GET(
       headers: {
         "Content-Type": "text/csv; charset=utf-8",
         "Content-Disposition": `attachment; filename="${filenameBase}.csv"`,
+        "Cache-Control": "private, no-store",
       },
     });
   }
@@ -67,6 +72,7 @@ export async function GET(
     headers: {
       "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       "Content-Disposition": `attachment; filename="${filenameBase}.xlsx"`,
+      "Cache-Control": "private, no-store",
     },
   });
 }

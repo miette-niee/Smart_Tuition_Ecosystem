@@ -65,6 +65,15 @@ describe("GET /api/files/[kind]/[filename]", () => {
     );
   });
 
+  it("tells the browser not to keep a copy of a served file", async () => {
+    vi.mocked(getObject).mockResolvedValue(Buffer.from("template"));
+
+    const response = await request("invoice-templates", "template.docx");
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+  });
+
   it("refuses a template to a non-admin before touching storage", async () => {
     vi.mocked(auth).mockResolvedValue({ user: sessionUser("TUTOR") } as never);
 
